@@ -26,7 +26,14 @@ export function isDesktopApp(): boolean {
 }
 
 export function isNativeMobile(): boolean {
-  try { return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'; } catch { return false; }
+  try {
+    const platform = Capacitor.getPlatform();
+    return Capacitor.isNativePlatform() && (platform === 'android' || platform === 'ios');
+  } catch { return false; }
+}
+
+export function isNativeIOS(): boolean {
+  try { return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios'; } catch { return false; }
 }
 
 export function isNativeApp(): boolean {
@@ -34,7 +41,7 @@ export function isNativeApp(): boolean {
 }
 
 /** Platform value expected by /api/app/latest. */
-export function currentUpdatePlatform(): 'android' | 'windows' | 'macos' | 'linux' | null {
+export function currentUpdatePlatform(): 'android' | 'ios' | 'windows' | 'macos' | 'linux' | null {
   if (isDesktopApp()) {
     const p = window.tingboDesktop?.platform || '';
     if (p === 'win32' || p === 'windows') return 'windows';
@@ -42,9 +49,12 @@ export function currentUpdatePlatform(): 'android' | 'windows' | 'macos' | 'linu
     if (p === 'linux') return 'linux';
     return 'windows';
   }
-  if (isNativeMobile()) return 'android';
+  if (isNativeMobile()) {
+    try { return Capacitor.getPlatform() === 'ios' ? 'ios' : 'android'; } catch { /* ignore */ }
+  }
   const ua = (typeof navigator !== 'undefined' ? navigator.userAgent : '').toLowerCase();
   if (ua.includes('android')) return 'android';
+  if (ua.includes('iphone') || ua.includes('ipad') || ua.includes('ipod')) return 'ios';
   if (ua.includes('windows')) return 'windows';
   if (ua.includes('mac os') || ua.includes('macintosh')) return 'macos';
   if (ua.includes('linux')) return 'linux';
@@ -73,7 +83,7 @@ export interface SaveFileResult { ok: boolean; canceled?: boolean; path?: string
 /**
  * Save/export a file on every platform:
  *  - Electron: native save dialog and arbitrary file path
- *  - Android: write to app cache and open the system share sheet
+ *  - Android / iOS: write to app cache and open the system share sheet
  *  - Browser/PWA: normal download
  */
 export async function saveFile(filename: string, content: string | Uint8Array | Blob, mime = 'application/octet-stream'): Promise<SaveFileResult> {
@@ -93,7 +103,7 @@ export async function saveFile(filename: string, content: string | Uint8Array | 
       await Share.share({ title: filename, text: `听波日志导出：${filename}`, files: [written.uri], dialogTitle: '保存或分享文件' });
       return { ok: true, path: written.uri, message: '文件已生成，可在系统分享面板中保存到“文件”或发送给其他应用' };
     } catch (err: any) {
-      return { ok: false, message: err?.message || 'Android 保存失败' };
+      return { ok: false, message: err?.message || '移动端保存失败' };
     }
   }
   try {

@@ -2,11 +2,12 @@ import type { Request } from 'express';
 import { compareVersions, type VersionRow } from './context.js';
 import { publicBaseUrl, type ServerConfig } from './config.js';
 
-export const PLATFORMS = ['android', 'windows', 'macos', 'linux'] as const;
+export const PLATFORMS = ['android', 'ios', 'windows', 'macos', 'linux'] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
 export const PLATFORM_LABELS: Record<string, string> = {
   android: 'Android 手机端',
+  ios: 'iOS 手机端',
   windows: 'Windows 桌面端',
   macos: 'macOS 桌面端',
   linux: 'Linux 桌面端',

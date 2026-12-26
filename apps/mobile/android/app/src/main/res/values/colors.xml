@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 与网页/客户端主背景保持一致，供状态栏、导航栏与 edge-to-edge 留白区域使用 -->
+    <color name="tingbo_bg">#05121a</color>
+</resources>

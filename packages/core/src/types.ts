@@ -1,6 +1,6 @@
 /**
  * 听波日志核心数据类型。
- * 这些类型同时被 Android/桌面客户端、管理后台与服务端使用。
+ * 这些类型同时被 Android/iOS/桌面客户端、管理后台与服务端使用。
  */
 
 export type QslProvider = 'paper' | 'lotw' | 'eqsl' | 'qrz' | 'clublog';
@@ -166,7 +166,7 @@ export interface FeatureFlags {
 
 export interface AppVersionInfo {
   id: string;
-  platform: 'android' | 'windows' | 'macos' | 'linux' | string;
+  platform: 'android' | 'ios' | 'windows' | 'macos' | 'linux' | string;
   version: string;
   releaseNotes?: string;
   downloadUrl?: string;

@@ -435,6 +435,29 @@ describe('release management, features and settings', () => {
     expect(gone.status).toBe(404);
   });
 
+  it('accepts an iOS IPA release and exposes it through the iOS latest endpoint', async () => {
+    const form = new FormData();
+    form.append('platform', 'ios');
+    form.append('version', '1.0.0');
+    form.append('published', 'true');
+    form.append('releaseNotes', 'iOS 测试版');
+    form.append('file', new Blob([new Uint8Array([7, 8, 9, 10])], { type: 'application/octet-stream' }), 'TingboLog-1.0.0.ipa');
+    const res = await fetch(`${baseUrl}/api/admin/versions`, { method: 'POST', headers: { Authorization: `Bearer ${adminToken}` }, body: form });
+    const createdJson = await res.json() as any;
+    expect(res.status).toBe(201);
+    expect(createdJson.version.fileName).toBe('TingboLog-1.0.0.ipa');
+    expect(createdJson.version.downloadUrl).toMatch(/\/download\/ver_[0-9a-f]+$/);
+    const latest = await http('/api/app/latest?platform=ios');
+    expect(latest.status).toBe(200);
+    expect(latest.json.latest.version).toBe('1.0.0');
+    expect(latest.json.latest.fileName).toBe('TingboLog-1.0.0.ipa');
+    const download = await fetch(latest.json.latest.downloadUrl);
+    expect(download.status).toBe(200);
+    expect(Array.from(new Uint8Array(await download.arrayBuffer()))).toEqual([7, 8, 9, 10]);
+    expect((await http(`/api/admin/versions/${createdJson.version.id}`, { token: adminToken, method: 'DELETE' })).status).toBe(200);
+    expect((await http('/api/app/latest?platform=ios')).json.latest).toBeNull();
+  });
+
   it('manages feature flags, announcements and maintenance mode', async () => {
     const initial = await http('/api/features', { token: aliceToken });
     expect(initial.status).toBe(200);

@@ -9,7 +9,7 @@ import {
 import { audit } from '../db.js';
 import { isValidVersion, PLATFORMS, versionView } from '../version-utils.js';
 
-const ALLOWED_EXTENSIONS = new Set(['.apk', '.exe', '.msi', '.zip', '.dmg', '.pkg', '.appimage', '.deb', '.rpm', '.gz', '.tgz']);
+const ALLOWED_EXTENSIONS = new Set(['.apk', '.ipa', '.exe', '.msi', '.zip', '.dmg', '.pkg', '.appimage', '.deb', '.rpm', '.gz', '.tgz']);
 
 function hashFile(filePath: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -44,7 +44,7 @@ export function createVersionsRouter(ctx: AppContext): Router {
     fileFilter: (req, file, cb) => {
       const ext = path.extname(file.originalname || '').toLowerCase();
       if (!ALLOWED_EXTENSIONS.has(ext)) {
-        cb(new Error('不支持的发布文件类型（支持 .apk .exe .msi .zip .dmg .pkg .AppImage .deb .rpm .tar.gz）'));
+        cb(new Error('不支持的发布文件类型（支持 .apk .ipa .exe .msi .zip .dmg .pkg .AppImage .deb .rpm .tar.gz）'));
         return;
       }
       cb(null, true);

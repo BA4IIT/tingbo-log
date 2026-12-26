@@ -2,7 +2,7 @@
 
 本文以 **Alibaba Cloud ECS（Linux，Ubuntu 22.04/24.04 或 Alibaba Cloud Linux 3）+ 宝塔面板** 为例，部署听波日志的服务端、管理后台、网页版客户端与 WebSocket 聊天。服务端对宿主机的要求只有 **Node.js ≥ 22.13**（推荐 Node 24 LTS），不需要额外数据库服务：数据存储使用 Node.js 内置的 `node:sqlite`。
 
-> 听波日志服务端包含「邀请制账户 + 管理后台 + 聊天 + ADIF/QSL 平台代理 + 版本发布」，因此必须部署在可被客户端访问的 HTTPS 域名下。Android 端已在 WebView 中允许 HTTP，但**正式使用强烈建议开启 HTTPS**（宝塔面板可一键申请 Let's Encrypt 免费证书）。
+> 听波日志服务端包含「邀请制账户 + 管理后台 + 聊天 + ADIF/QSL 平台代理 + 版本发布」，因此必须部署在可被客户端访问的 HTTPS 域名下。Android 与 iOS 端已在 WebView 中允许 HTTP，但**正式使用强烈建议开启 HTTPS**（宝塔面板可一键申请 Let's Encrypt 免费证书）。
 
 ---
 
@@ -44,7 +44,7 @@ npm run build
 
 - 服务端：`apps/server/dist/`
 - 管理后台：`apps/admin/dist/`
-- 网页/桌面/Android 共用客户端：`apps/client/dist/`
+- 网页/桌面/Android/iOS 共用客户端：`apps/client/dist/`
 - 核心库：`packages/core/dist/`
 
 如只需重新构建某一部分：
@@ -196,7 +196,7 @@ node --env-file=/www/wwwroot/tingbo.env apps/server/dist/cli/reset-admin.js
 
 - **账户管理**：新增账户。系统会生成唯一 8 位账户 ID 与随机密码，并弹窗展示一次；请安全转交用户。
 - **功能管理**：按需关闭/开启聊天、数字模式、QSL、奖项、云同步、ADIF 等功能；也可以发布公告、开启维护模式（维护模式阻止新的用户登录，但不影响管理员）。
-- **版本发布**：发布 Android APK / Windows 安装包 / 其他平台版本，填写版本号、更新说明、下载地址（也可上传文件）。客户端会自动读取 `/api/app/latest` 并提示更新。
+- **版本发布**：发布 Android APK / iOS IPA / Windows 安装包 / 其他平台版本，填写版本号、更新说明、下载地址（也可上传文件）。客户端会自动读取 `/api/app/latest` 并提示更新；iOS 推荐填写 App Store / TestFlight 链接。
 - **聊天审计**：查看好友之间的聊天记录（按需求，管理员需要能查看聊天内容）。
 - **操作日志**：查看管理员敏感操作记录。
 
@@ -213,7 +213,7 @@ curl http://127.0.0.1:8787/api/health
 在宝塔中新建网站（纯静态站点即可），域名填 `log.example.com`，然后进入该网站的 **配置文件**，将 `location /` 相关的 PHP/默认配置替换为下面的反向代理配置（端口与上面的 `PORT` 一致）：
 
 ```nginx
-# 允许上传较大的 Android APK / 桌面安装包（与 TB_MAX_UPLOAD_BYTES 匹配）
+# 允许上传较大的 Android APK / iOS IPA / 桌面安装包（与 TB_MAX_UPLOAD_BYTES 匹配）
 client_max_body_size 512m;
 
 # WebSocket：好友聊天与实时通知
@@ -254,7 +254,7 @@ location / {
 2. 确认 `TB_PUBLIC_URL` 已改为 `https://log.example.com`，然后重启服务端。
 3. 用浏览器打开 `https://log.example.com/admin/` 与 `https://log.example.com/app/` 测试。
 4. WebSocket 测试：登录客户端后，打开浏览器开发者工具 Network → WS，确认 `wss://log.example.com/ws` 连接成功。宝塔的「防跨站攻击/防火墙」可能干扰 WebSocket；如连接失败请检查 Nginx 是否包含上面的 Upgrade/Connection 配置与超时设置。
-5. 客户端（Android/桌面）服务器地址填写 `https://log.example.com`，**不要**填 `:8787`（8787 仅监听本机/内网）。
+5. 客户端（Android/iOS/桌面）服务器地址填写 `https://log.example.com`，**不要**填 `:8787`（8787 仅监听本机/内网）。
 
 ### 验证清单
 
@@ -323,7 +323,7 @@ sudo -u www /usr/bin/node --env-file=/www/wwwroot/tingbo.env \
 - **浏览器能上网但客户端连不上**：服务端监听在 `127.0.0.1` 时只有 Nginx 能访问；客户端必须用域名 HTTPS，不能访问 `127.0.0.1`。
 - **版本发布上传失败 413**：增大 Nginx `client_max_body_size`，并确认 `TB_MAX_UPLOAD_BYTES` 足够大。
 - **WebSocket 断开/重连**：检查 Nginx `/ws` 的 `proxy_read_timeout` 与 `Upgrade`/`Connection` 头；不要用普通 TCP 负载均衡直接转发而不带 WebSocket 配置。
-- **Android 无法连接 HTTP 地址**：Android 端已允许 HTTP 连接以兼容自建服务器，但强烈建议使用 HTTPS；若使用 HTTP 请确认服务端没有被浏览器/网络策略拦截（登录页会显示明文传输警告）。
+- **Android / iOS 无法连接 HTTP 地址**：两端已允许 WebView 连接 HTTP 自建服务器，但强烈建议使用 HTTPS；若使用 HTTP 请确认服务端没有被浏览器/网络策略拦截（登录页会显示明文传输警告）。iOS 还需要在 `Info.plist` 中保留 ATS 的 `NSAllowsArbitraryLoadsInWebContent` 配置。
 - **管理员忘记密码**：使用上面的 `reset-admin.js`；该脚本会重置管理员并为所有管理员会话失效。
 - **`node:sqlite` 报错/找不到**：确认 Node.js 版本 ≥ 22.13；宝塔 Node 管理器安装 24 LTS 最稳妥。
 - **构建报 `Cannot find module @rollup/rollup-linux-x64-gnu`（或缺少 `@esbuild/linux-x64`）**：这是 npm 可选依赖的已知问题，常见于 Windows 生成的 package-lock 未包含 Linux 原生包。主分支的 `package-lock.json` 已补齐各平台可选依赖；如果使用旧源码包，可在项目根目录执行：

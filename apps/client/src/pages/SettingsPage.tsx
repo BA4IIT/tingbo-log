@@ -8,7 +8,7 @@ import { errorText, fetchLatestVersion } from '../api';
 import { copyText, notify } from '../ui';
 import { currentUpdatePlatform, openExternalUrl } from '../platform';
 
-const PLATFORM_LABEL: Record<string, string> = { android: 'Android', windows: 'Windows', macos: 'macOS', linux: 'Linux' };
+const PLATFORM_LABEL: Record<string, string> = { android: 'Android', ios: 'iOS', windows: 'Windows', macos: 'macOS', linux: 'Linux' };
 const APP_REPO_URL = 'https://github.com/BA4IIT/tingbo-log';
 
 export function SettingsPage() {
@@ -201,12 +201,12 @@ export function SettingsPage() {
                 )}
               </div>
             )}
-            <div className="form-hint-box">更新由听波日志服务端发布。桌面端点击下载会用系统浏览器打开；Android 端会打开浏览器下载 APK 并交由系统安装。管理员可在后台“版本发布”中发布新版本、填写更新说明与强制更新标记。Web/PWA 版会随服务器更新自动生效。</div>
+            <div className="form-hint-box">更新由听波日志服务端发布。桌面端点击下载会用系统浏览器打开；Android 端会打开浏览器下载 APK 并交由系统安装；iOS 端会打开管理员提供的 App Store / TestFlight / 安装包链接。管理员可在后台“版本发布”中发布新版本、填写更新说明与强制更新标记。Web/PWA 版会随服务器更新自动生效。</div>
           </div>
 
           <div className="card settings-card about-card">
             <div className="card-title"><h3><Globe size={16} />关于听波日志</h3><span className="pill green">v{APP_VERSION}</span></div>
-            <div className="about-brand"><div className="logo-tile"><ShieldCheck size={22} color="#04202a" /></div><div><strong>听波日志 · TingboLog</strong><span className="faint small">业余无线电通联日志 · Android / Windows / macOS / Linux / Web</span></div></div>
+            <div className="about-brand"><div className="logo-tile"><ShieldCheck size={22} color="#04202a" /></div><div><strong>听波日志 · TingboLog</strong><span className="faint small">业余无线电通联日志 · Android / iOS / Windows / macOS / Linux / Web</span></div></div>
             <p className="about-desc">为业余无线电爱好者设计的本地优先日志软件：QSO 录入与编辑、ADIF 3.1.4 完整字段保真、日志检索与“曾通联”提示、纸质卡片与电子 QSL 管理、DXCC / WAS / WAZ / WPX / VUCC / IOTA 奖项追踪，以及内置的 FT8/FT4、CW 与 SSTV 工具。</p>
             <div className="about-links">
               <button className="btn" onClick={() => void openExternalUrl(APP_REPO_URL)}><ExternalLink size={14} />GitHub 仓库</button>

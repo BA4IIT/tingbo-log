@@ -59,7 +59,7 @@ async function idbRemove(key: string): Promise<void> {
 }
 
 /**
- * Key/value storage shared by the web app, Android WebView (IndexedDB) and
+ * Key/value storage shared by the web app, Android/iOS WebView (IndexedDB) and
  * Electron (preload bridge writes an on-disk JSON state file).
  */
 export async function storageGet(key: string): Promise<string | null> {

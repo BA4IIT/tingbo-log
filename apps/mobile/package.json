@@ -2,13 +2,17 @@
   "name": "@tingbo/mobile",
   "version": "1.0.0",
   "private": true,
-  "description": "听波日志 Android 端（Capacitor）",
+  "description": "听波日志移动端（Capacitor Android / iOS）",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "sync": "cap sync android",
+    "sync:android": "cap sync android",
+    "sync:ios": "cap sync ios",
     "copy": "cap copy android",
     "open": "cap open android",
+    "open:android": "cap open android",
+    "open:ios": "cap open ios",
     "build": "node scripts/build-android.mjs debug",
     "build:debug": "node scripts/build-android.mjs debug",
     "build:release": "node scripts/build-android.mjs release"
@@ -18,6 +22,7 @@
     "@capacitor/browser": "7.0.5",
     "@capacitor/core": "7.6.11",
     "@capacitor/filesystem": "7.1.9",
+    "@capacitor/ios": "7.6.11",
     "@capacitor/share": "7.0.4"
   },
   "devDependencies": {

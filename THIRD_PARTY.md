@@ -12,7 +12,7 @@
 | @ham2k/lib-dxcc-data | 1.1.1 | MIT | DXCC 实体数据；[licenses/ham2k-dxcc-MIT.txt](licenses/ham2k-dxcc-MIT.txt) |
 | React / React DOM | 19.3.1 | MIT | 客户端与管理后台界面 |
 | lucide-react | 1.96.0 | ISC | 图标 |
-| @capacitor/core / android / browser / filesystem / share | 7.6.11 / 7.0.5 / 7.1.9 / 7.0.4 | MIT | Android 容器与系统能力 |
+| @capacitor/core / android / ios / browser / filesystem / share | 7.6.11 / 7.6.11 / 7.6.11 / 7.0.5 / 7.1.9 / 7.0.4 | MIT | Android / iOS 容器与系统能力 |
 | Electron | 40.10.6 | MIT | 桌面运行环境 |
 | Express | 4.22.3 | MIT | 服务端 HTTP 框架 |
 | ws | 8.23.4 | MIT | WebSocket 服务端 |
@@ -32,7 +32,7 @@ Node.js 自带模块随 Node 发布，不单独打包；服务器宿主需自行
 | electron-builder | 26.18.0 | MIT | 桌面安装包 |
 | Vitest | 5.1.2 | MIT | 单元测试 |
 | tsx | 4.21.0 | MIT | 服务端开发运行 |
-| @capacitor/cli | 7.6.11 | MIT | Android 工程同步 |
+| @capacitor/cli | 7.6.11 | MIT | Android / iOS 工程同步 |
 
 ## 数据与标准
 

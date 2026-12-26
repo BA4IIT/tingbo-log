@@ -114,7 +114,7 @@ export function LoginPage() {
         <div className="login-points">
           <div><Radio size={16} /><span><b>本地优先</b> · 日志保存在设备本地，无网络时也能继续使用已登录的账户</span></div>
           <div><ShieldCheck size={16} /><span><b>邀请制</b> · 账户由管理员在后台创建，不开放公开注册</span></div>
-          <div><Wifi size={16} /><span><b>跨平台</b> · Android、Windows、macOS、Linux 与网页版</span></div>
+          <div><Wifi size={16} /><span><b>跨平台</b> · Android、iOS、Windows、macOS、Linux 与网页版</span></div>
         </div>
         <div className="login-copyright">© 2026 TingboLog Contributors · GPL-3.0-or-later</div>
       </section>

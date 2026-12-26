@@ -15,7 +15,7 @@ type PageKey = 'overview' | 'users' | 'versions' | 'features' | 'chat' | 'audit'
 const NAV: Array<{ key: PageKey; label: string; title: string; subtitle: string; icon: any }> = [
   { key: 'overview', label: '概览', title: '运行概览', subtitle: '账户、对话、版本与系统状态一览', icon: LayoutDashboard },
   { key: 'users', label: '账户管理', title: '账户管理', subtitle: '新增账户、封禁/解封、重置密码；账户 ID 用于添加好友', icon: Users },
-  { key: 'versions', label: '版本发布', title: '版本发布', subtitle: '发布 Android / 桌面端版本，客户端会自动检查最新版本', icon: Rocket },
+  { key: 'versions', label: '版本发布', title: '版本发布', subtitle: '发布 Android / iOS / 桌面端版本，客户端会自动检查最新版本', icon: Rocket },
   { key: 'features', label: '功能管理', title: '功能管理', subtitle: '控制客户端模块开关、维护模式与全站公告', icon: SlidersHorizontal },
   { key: 'chat', label: '聊天审计', title: '聊天审计', subtitle: '仅管理员可见：查看用户之间的聊天记录（内容留存在服务器）', icon: MessagesSquare },
   { key: 'audit', label: '操作日志', title: '操作日志', subtitle: '管理员与用户的关键操作审计记录', icon: FileText },
@@ -23,9 +23,9 @@ const NAV: Array<{ key: PageKey; label: string; title: string; subtitle: string;
 ];
 
 const PLATFORM_LABELS: Record<string, string> = {
-  android: 'Android', windows: 'Windows', macos: 'macOS', linux: 'Linux',
+  android: 'Android', ios: 'iOS', windows: 'Windows', macos: 'macOS', linux: 'Linux',
 };
-const PLATFORM_OPTIONS = ['android', 'windows', 'macos', 'linux'];
+const PLATFORM_OPTIONS = ['android', 'ios', 'windows', 'macos', 'linux'];
 
 const ACTION_LABELS: Record<string, string> = {
   'admin.login': '管理员登录',
@@ -190,7 +190,7 @@ function LoginPage({ onLogin }: { onLogin: (admin: AdminInfo) => void }) {
         <div className="art-points">
           <div className="art-point"><b>01</b><span>账户只能由后台新增，不开放公开注册；每个账户分配唯一数字 ID，用于添加好友。</span></div>
           <div className="art-point"><b>02</b><span>管理员可封禁账户、重置密码，操作会立即吊销会话并记录审计日志。</span></div>
-          <div className="art-point"><b>03</b><span>版本发布支持 APK / Windows / macOS / Linux 安装包和外部下载链接。</span></div>
+          <div className="art-point"><b>03</b><span>版本发布支持 APK / IPA / Windows / macOS / Linux 安装包和外部下载链接。</span></div>
           <div className="art-point"><b>04</b><span>用户之间的聊天在服务器留存，可在“聊天审计”中查看。</span></div>
         </div>
         <div className="faint small">© 2026 TingboLog Contributors · GPL-3.0-or-later 开源软件</div>
@@ -602,7 +602,7 @@ function VersionsPage() {
   const submitNew = async () => {
     setFormError('');
     if (!/^v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(form.version.trim())) { setFormError('版本号格式应为 1.0.0 或 1.0.0-beta.1'); return; }
-    if (mode === 'file' && !file) { setFormError('请选择安装包文件（APK / EXE / MSI / ZIP / DMG / AppImage 等）'); return; }
+    if (mode === 'file' && !file) { setFormError('请选择安装包文件（APK / IPA / EXE / MSI / ZIP / DMG / AppImage 等）'); return; }
     if (mode === 'link' && !/^https?:\/\//i.test(form.downloadUrl.trim())) { setFormError('外部下载链接必须以 http:// 或 https:// 开头'); return; }
     setBusy(true);
     try {
@@ -654,7 +654,7 @@ function VersionsPage() {
       {error && <div className="form-error">{error}</div>}
       <div className="table-wrap">
         {loading && versions.length === 0 ? <Spinner /> : versions.length === 0 ? (
-          <div className="empty"><strong>还没有发布任何版本</strong><small>点击“发布新版本”，上传 APK / 桌面安装包或填写外部下载链接。</small></div>
+          <div className="empty"><strong>还没有发布任何版本</strong><small>点击“发布新版本”，上传 APK / IPA / 桌面安装包或填写外部下载链接。</small></div>
         ) : (
           <table className="table" style={{ minWidth: 980 }}>
             <thead><tr><th>平台</th><th>版本</th><th>安装包 / 下载</th><th>状态</th><th>发布时间</th><th>操作</th></tr></thead>
@@ -696,8 +696,8 @@ function VersionsPage() {
             </div>
           </div>
           {mode === 'file' ? (
-            <div className="field"><label>安装包文件 <span className="hint-line">支持 .apk .exe .msi .zip .dmg .pkg .AppImage .deb .rpm .tar.gz</span></label>
-              <input ref={fileRef} className="input" type="file" accept=".apk,.exe,.msi,.zip,.dmg,.pkg,.AppImage,.deb,.rpm,.gz,.tgz" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+            <div className="field"><label>安装包文件 <span className="hint-line">支持 .apk .ipa .exe .msi .zip .dmg .pkg .AppImage .deb .rpm .tar.gz</span></label>
+              <input ref={fileRef} className="input" type="file" accept=".apk,.ipa,.exe,.msi,.zip,.dmg,.pkg,.AppImage,.deb,.rpm,.gz,.tgz" onChange={(e) => setFile(e.target.files?.[0] || null)} />
               {file && <div className="faint small">{file.name} · {formatSize(file.size)}</div>}
               <div className="form-note">文件会保存到服务器 <span className="mono">data/uploads/releases/</span>；客户端通过 /download/&lt;版本ID&gt; 下载并保留原始文件名。大小上限约 500 MB（可由 TB_MAX_UPLOAD_BYTES 调整，并注意宝塔/Nginx 的 client_max_body_size）。</div>
             </div>

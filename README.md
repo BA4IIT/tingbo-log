@@ -1,10 +1,10 @@
 # 听波日志 · TingboLog
 
-**本地优先的业余无线电通联日志。Android、Windows、macOS、Linux 与 Web 共用一套数据格式与界面。**
+**本地优先的业余无线电通联日志。Android、iOS、Windows、macOS、Linux 与 Web 共用一套数据格式与界面。**
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3%20or%20later-35d0ba.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/Node-%E2%89%A522.13-35d0ba.svg)](https://nodejs.org/)
-[![Platforms](https://img.shields.io/badge/Android%20%7C%20Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Web-35d0ba.svg)](#)
+[![Platforms](https://img.shields.io/badge/Android%20%7C%20iOS%20%7C%20Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Web-35d0ba.svg)](#)
 
 听波日志（**TingboLog**）把 QSO 录入与检索、ADIF 3.1.4 交换、**曾通联**提示、纸质与电子 QSL、DXCC/WAS/WAZ/WPX/VUCC/IOTA 奖项进度，以及内置的 FT8/FT4、CW、SSTV 工具整合在一起。日志默认保存在你的设备上；登录后可加入邀请制社区、通过账户 ID 添加好友聊天，并从管理员处获取软件更新。
 
@@ -18,8 +18,9 @@
 
 - **Android**：`TingboLog-1.0.0-android-debug.apk` —— Debug 签名，适合直接安装测试；正式分发前请按下文“发布签名”使用你自己的 keystore 重新构建 Release APK。
 - **Windows**：`TingboLog-1.0.0-win-x64-setup.exe`（NSIS 安装版）与 `TingboLog-1.0.0-win-x64-portable.exe`（便携版）。未做代码签名，首次运行可能出现 SmartScreen 提示。
+- **iOS**：仓库已包含完整的 Capacitor iOS 工程与 Xcode 项目，但本次构建环境是 Windows，未生成/签名 IPA；需要在 macOS + Xcode 上构建（见 [docs/IOS.md](docs/IOS.md)）。当前 Release 暂不包含 IPA。
 - **服务端**：不在这两个客户端安装包内；请按 [部署文档](docs/DEPLOYMENT-BAOTA.md) 在服务器上运行，并由管理员在后台创建账户后才能登录使用客户端。
-- macOS / Linux 桌面安装包需在对应平台用仓库内脚本构建（见“桌面包与 Android 包”）。
+- macOS / Linux 桌面安装包需在对应平台用仓库内脚本构建（见“桌面包与 Android 包”）。iOS 需在 macOS 上构建。
 
 ---
 
@@ -63,7 +64,7 @@
 - **邀请制**：不开放公开注册；管理员在后台创建账户，分配唯一数字账户 ID 与随机初始密码。
 - **好友与聊天**：只能通过账户 ID 查找并添加好友，对方接受后才能聊天；WebSocket 实时消息、未读提示、在线状态；聊天记录保存在服务端，管理员可在“聊天审计”中查看。
 - **管理后台**：概览统计、账户管理（新增/编辑/封禁/重置密码）、版本发布（上传 APK/安装包或外链、发布/取消发布、强制更新标记）、功能开关（FT8/CW/SSTV/聊天/QSL/奖项/云同步/ADIF）、公告、维护模式、聊天审计、操作日志、管理员密码修改。
-- **客户端更新**：登录后自动查询 `/api/app/latest`，发现新版本时在客户端顶部提示下载；Android 与桌面端支持从服务端发布的安装包下载。
+- **客户端更新**：登录后自动查询 `/api/app/latest`，发现新版本时在客户端顶部提示下载；Android、iOS 与桌面端支持从服务端发布的安装包/下载链接。
 - **安全**：密码使用 scrypt 哈希；登录需 SVG 图形验证码，失败过多限流；会话只保存令牌哈希；首次启动随机生成管理员账户与密码并写入仅本人可读的 `INITIAL_ADMIN.txt`；平台凭据 AES-256-GCM 加密。
 
 ---
@@ -77,12 +78,12 @@ tingbo-log/
 ├─ apps/admin/          # React + Vite 管理后台
 ├─ apps/client/         # React + Vite 客户端（Web / Electron / Capacitor 共用）
 ├─ apps/desktop/        # Electron 桌面壳（Windows/macOS/Linux）
-├─ apps/mobile/         # Capacitor Android 工程
+├─ apps/mobile/         # Capacitor Android / iOS 工程
 ├─ docs/                # 部署、ADIF、奖项与使用说明
 └─ licenses/            # 第三方许可证副本
 ```
 
-- 客户端数据存储：Web 版与 Android 使用 IndexedDB（按服务端 + 账户 ID 隔离）；Electron 通过安全的 preload 桥写入本地 JSON 文件。
+- 客户端数据存储：Web 版、Android 与 iOS 使用 IndexedDB（按服务端 + 账户 ID 隔离）；Electron 通过安全的 preload 桥写入本地 JSON 文件。
 - 服务端无需独立数据库服务，仅使用 Node.js 内置 `node:sqlite`。
 - 认证：Bearer 令牌；客户端在服务器临时不可达时可用尚未过期的缓存会话离线使用日志，恢复网络后重新校验。
 - 版本：Node 24.22.2、Electron 40、React 19、Vite 7、Express 4、TypeScript 5.9。
@@ -96,6 +97,7 @@ tingbo-log/
 - **Node.js ≥ 22.13**（推荐 Node 24 LTS）；npm 11+。
 - 桌面端打包：Electron / electron-builder；Windows 安装包在 Windows 上构建。
 - Android 构建：**JDK 21**（Capacitor 7.6 的 Android 插件以 Java 21 工具链编译）、Android SDK Platform 35、Build-Tools 35.0.0。命令 `npm run android:build` 会自动发现常见 JDK 21 安装目录并读取 `ANDROID_HOME` / `ANDROID_SDK_ROOT`；也可手动设置 `JAVA_HOME`。
+- iOS 构建：需要 macOS + Xcode（Capacitor 7.6 的 iOS 工程最低 iOS 14.0）与 CocoaPods，真机/App Store 还需要 Apple ID 或 Apple Developer 账号签名。详见 [docs/IOS.md](docs/IOS.md)。
 - Web：现代 Chromium 浏览器（Web 版页面本身需要先从服务器加载；登录后日志数据可离线使用）。FT8/FT4 需要设备支持 12 kHz Web Audio 上下文，CW/SSTV 需要麦克风权限。
 
 ### 安装、构建、运行本地服务端
@@ -140,14 +142,17 @@ npm run typecheck       # 所有 workspace 类型检查
 npm run build           # core → client → admin → server
 npm run android:sync    # 构建客户端并 cap sync android
 npm run android:build   # 构建 Debug APK
+npm run ios:sync        # 构建客户端并 cap sync ios（需要 macOS 才能完成 CocoaPods/Xcode 步骤）
+npm run ios:open        # 在 macOS 上打开 Xcode 工程
 npm run desktop:build   # 构建客户端并打包 Windows 安装包/便携版
 ```
 
-### 桌面包与 Android 包
+### 桌面包、Android 包与 iOS 工程
 
 - **Windows**：`npm run desktop:build`，输出在 `apps/desktop/out/`（NSIS 安装版与 Portable 版）。macOS / Linux 可在对应系统上执行 `npm run build:mac -w @tingbo/desktop` / `npm run build:linux -w @tingbo/desktop`。
 - **Android**：`npm run android:build`，Debug APK 在 `apps/mobile/android/app/build/outputs/apk/debug/`。发布前请配置自己的 release 签名（见下）。
-- 发布包可通过管理后台“版本发布”上传，客户端更新检查会自动读取并按平台展示下载地址。
+- **iOS**：`npm run ios:sync` 构建网页并同步到 `apps/mobile/ios`，然后在 macOS 上用 Xcode 打开 `apps/mobile/ios/App/App.xcworkspace` 进行签名和构建；详见 [docs/IOS.md](docs/IOS.md)。仓库提供完整 iOS 工程，但本次环境无法构建/签名 IPA。
+- 发布包可通过管理后台“版本发布”上传（支持 `.ipa`），客户端更新检查会自动读取并按平台展示下载地址。iOS 通常把下载地址填成 App Store / TestFlight 链接，而不是直接 IPA。
 
 **Android 发布签名**（不要提交密钥到仓库）：
 
@@ -200,7 +205,7 @@ storeFile=/absolute/path/tingbo-release.jks
 ## 安全与隐私
 
 - 聊天不是端到端加密：消息存储在服务端，管理员可按需求查看（“聊天审计”）。页面内有明确提示。
-- 远程部署请使用 HTTPS。登录页对未加密的 HTTP 服务器显示警告；Android 端为兼容自建服务器允许 HTTP 连接，但仍建议启用 SSL。
+- 远程部署请使用 HTTPS。登录页对未加密的 HTTP 服务器显示警告；Android 端为兼容自建服务器允许 HTTP 连接，iOS 的 WKWebView 也允许 Web 内容连接 HTTP 自建服务器，但仍建议启用 SSL。
 - 管理员初始账户随机生成；请立即改密并删除 `INITIAL_ADMIN.txt`。管理员登录同样需要图形验证码并有限流。
 - 登录令牌在服务端只保存哈希；Electron 本地存储中的会话值利用系统 `safeStorage` 加密（可用时），工作日志数据保存在本机用户目录。
 - Android 已关闭系统备份（`allowBackup=false`），避免日志数据随系统云备份离开设备；请使用应用内 JSON/ADIF 备份。
@@ -215,7 +220,7 @@ storeFile=/absolute/path/tingbo-release.jks
 自动化测试：
 
 - `packages/core`：**76 项**（ADIF 解析/导出与字段保真、呼号/DXCC、QSO/曾通联/确认匹配、六奖项统计、莫尔斯编解码、FT8 消息与自动序列状态机、7 种 SSTV 模式编解码、WAV、备份合并；详见测试文件）。
-- `apps/server`：**35 项**（提供商适配器 Mock、账户/会话/好友/聊天/管理 API、版本选择等）。
+- `apps/server`：**36 项**（提供商适配器 Mock、账户/会话/好友/聊天/管理 API、版本选择与 iOS IPA 发布等）。
 - 类型检查与生产构建：core、client、admin、server 均通过；Web 客户端与 admin 构建产物由服务端托管。
 
 手工/端到端验证：
@@ -225,7 +230,7 @@ storeFile=/absolute/path/tingbo-release.jks
 - ADIF 导入（含未知字段/类型、长度与来源预览、无效记录提示、重复检测）与带标准头导出；导出文件保留未知字段及类型指示符；
 - QSL 页、奖项页、云端备份页、设置页、聊天页渲染；
 - 两个用户经 **账户 ID** 添加好友、接受请求、WebSocket 实时互发消息；管理员聊天审计页面可见会话与消息摘要；
-- 管理后台版本发布（Android APK 与 Windows 安装包上传、发布）、公开 `/api/app/latest` 与下载首页联动、客户端“检查更新”显示“已是最新版本”；
+- 管理后台版本发布（Android APK、iOS IPA 与 Windows 安装包上传、发布）、公开 `/api/app/latest` 与下载首页联动、客户端“检查更新”显示“已是最新版本”；
 - FT8 手动消息模板、排队并在下一时隙成功启动发射（主线程编码、时隙调度与 Web Audio 播放）；
 - CW 随机练习题与侧音播放；
 - SSTV 使用内置测试图编码为 Martin 1 WAV，再解码回图像（视觉比对通过）。
@@ -237,6 +242,8 @@ storeFile=/absolute/path/tingbo-release.jks
 - 实际电台音频链路下的 FT8/FT4 自动应答（时隙调度、编解码与 Web Worker 已实现；建议先用两台设备/音频回环测试）；
 - Android 真机上的麦克风/WebView/更新流程（APK 已构建并检查版本、权限与内置资源；未连真机运行）；
 - Windows Electron 安装包在本宿主环境无法启动（Electron 二进制在构建宿主上初始化时崩溃；安装包已成功构建并完成结构/签名检查，但未进行本机运行截图验收）。
+- iOS：工程、权限、图标/启动图和平台版本接口已实现并完成静态同步检查；本构建环境为 Windows，无法生成/签名 IPA，也未在 Xcode 模拟器或真机上验证。iOS 的麦克风/相机权限与 12 kHz Web Audio 需在 Mac + 真机上验收。
+- Android 15 edge-to-edge 安全区修复：已加入原生 WebView 边距、深色状态栏主题与 iOS CSS 安全区样式，并重新构建 APK；本环境没有 Android 真机/模拟器，未做真机截图验收。
 
 ---
 
@@ -247,7 +254,7 @@ storeFile=/absolute/path/tingbo-release.jks
 3. **服务端单实例**：验证码与部分运行状态保存在内存；不要在没有会话粘滞的多进程/多实例后横向扩展。
 4. **LoTW 官方确认可延迟**：上传成功只代表 TQSL 已接受并提交；请稍后回到 QSL 页面“拉取确认”。
 5. **桌面构建**：本仓库配置了 Windows NSIS/Portable、macOS 与 Linux 构建目标，但本次交付环境主要产出/验证 Windows 构建；macOS/Linux 安装包需在对应系统上打包，且未签名构建可能被系统安全策略拦截。**Windows 构建产物未签名**（SmartScreen 提示属正常）。
-6. **Android 签名**：默认 Debug 签名仅用于测试；正式发布请替换为你的 release keystore。
+6. **Android 签名**：默认 Debug 签名仅用于测试；正式发布请替换为你的 release keystore。**iOS** 必须在 macOS 上使用 Xcode/Apple 证书签名；当前仓库不包含签名 IPA。App Store / TestFlight 还需要 Apple Developer Program 账号，并遵守 App Store 的隐私与审核要求。
 7. **UI 文案与平台**：部分平台仅提供简单表单/卡片布局，所有页面按移动端响应式设计；超长日志列表会分页/截断显示，完整数据仍保存在本地与备份中。
 8. **Electron 本机启动验证**：当前开发宿主上的 Electron 在初始化阶段崩溃（与系统/沙箱环境相关），因此未能在本机对桌面窗口做运行时验收；`electron-builder` 打包与本地客户端 Web 构建均已通过，v1.0.0 的 Windows 安装包/便携版已随 Release 提供。正式广泛分发前，建议先在目标 Windows 机器上启动运行检查（或重新执行 `npm run desktop:build`）。
 
@@ -262,6 +269,7 @@ storeFile=/absolute/path/tingbo-release.jks
 ## 更多文档
 
 - [在阿里云 + 宝塔面板部署服务端](docs/DEPLOYMENT-BAOTA.md)
+- [iOS 构建与签名说明](docs/IOS.md)
 - [ADIF 支持与字段保真](docs/ADIF.md)
 - [奖项统计口径](docs/AWARDS.md)
 - [客户端使用与 QSL/数字模式说明](docs/USER-GUIDE.md)
