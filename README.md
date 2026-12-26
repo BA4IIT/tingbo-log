@@ -14,7 +14,7 @@
 
 ## 下载
 
-安装包发布在 [GitHub Releases](https://github.com/BA4IIT/tingbo-log/releases)：
+安装包发布在 [GitHub Releases v1.0.0](https://github.com/BA4IIT/tingbo-log/releases/tag/v1.0.0)（[所有发布](https://github.com/BA4IIT/tingbo-log/releases)）：
 
 - **Android**：`TingboLog-1.0.0-android-debug.apk` —— Debug 签名，适合直接安装测试；正式分发前请按下文“发布签名”使用你自己的 keystore 重新构建 Release APK。
 - **Windows**：`TingboLog-1.0.0-win-x64-setup.exe`（NSIS 安装版）与 `TingboLog-1.0.0-win-x64-portable.exe`（便携版）。未做代码签名，首次运行可能出现 SmartScreen 提示。
@@ -224,7 +224,8 @@ storeFile=/absolute/path/tingbo-release.jks
 - 客户端登录、站台设置、手动新增 QSO、呼号自动识别与“曾通联”提示、日志检索；
 - ADIF 导入（含未知字段/类型、长度与来源预览、无效记录提示、重复检测）与带标准头导出；导出文件保留未知字段及类型指示符；
 - QSL 页、奖项页、云端备份页、设置页、聊天页渲染；
-- 两个用户经 **账户 ID** 添加好友、接受请求、WebSocket 实时互发消息；管理员聊天审计可见；
+- 两个用户经 **账户 ID** 添加好友、接受请求、WebSocket 实时互发消息；管理员聊天审计页面可见会话与消息摘要；
+- 管理后台版本发布（Android APK 与 Windows 安装包上传、发布）、公开 `/api/app/latest` 与下载首页联动、客户端“检查更新”显示“已是最新版本”；
 - FT8 手动消息模板、排队并在下一时隙成功启动发射（主线程编码、时隙调度与 Web Audio 播放）；
 - CW 随机练习题与侧音播放；
 - SSTV 使用内置测试图编码为 Martin 1 WAV，再解码回图像（视觉比对通过）。
@@ -234,8 +235,8 @@ storeFile=/absolute/path/tingbo-release.jks
 - 真实 LoTW/eQSL/QRZ/Club Log/Wavelog 账户的线上接口与确认回写（仅有适配器单元测试与 Mock 验证）；
 - 真实 TQSL 命令行的签名上传（桌面端界面与 IPC 已实现，需安装 TQSL 并持有呼号证书）；
 - 实际电台音频链路下的 FT8/FT4 自动应答（时隙调度、编解码与 Web Worker 已实现；建议先用两台设备/音频回环测试）；
-- Android 真机上的麦克风/WebView/更新流程（工程与 APK 构建见发布产物；需实机验证）；
-- Windows Electron 打包产物在本宿主环境无法启动（Electron 二进制在构建宿主上初始化时崩溃；见“已知限制”），因此桌面端仅完成了构建，未进行本机运行截图验收。
+- Android 真机上的麦克风/WebView/更新流程（APK 已构建并检查版本、权限与内置资源；未连真机运行）；
+- Windows Electron 安装包在本宿主环境无法启动（Electron 二进制在构建宿主上初始化时崩溃；安装包已成功构建并完成结构/签名检查，但未进行本机运行截图验收）。
 
 ---
 
@@ -248,7 +249,7 @@ storeFile=/absolute/path/tingbo-release.jks
 5. **桌面构建**：本仓库配置了 Windows NSIS/Portable、macOS 与 Linux 构建目标，但本次交付环境主要产出/验证 Windows 构建；macOS/Linux 安装包需在对应系统上打包，且未签名构建可能被系统安全策略拦截。**Windows 构建产物未签名**（SmartScreen 提示属正常）。
 6. **Android 签名**：默认 Debug 签名仅用于测试；正式发布请替换为你的 release keystore。
 7. **UI 文案与平台**：部分平台仅提供简单表单/卡片布局，所有页面按移动端响应式设计；超长日志列表会分页/截断显示，完整数据仍保存在本地与备份中。
-8. **Electron 本机启动验证**：当前开发宿主上的 Electron 在初始化阶段崩溃（与系统/沙箱环境相关），因此未能在本机对桌面窗口做运行时验收；`electron-builder` 打包与本地客户端 Web 构建均已通过。建议在目标 Windows 机器上运行 `npm run desktop:build` 并做一次启动检查后再分发。
+8. **Electron 本机启动验证**：当前开发宿主上的 Electron 在初始化阶段崩溃（与系统/沙箱环境相关），因此未能在本机对桌面窗口做运行时验收；`electron-builder` 打包与本地客户端 Web 构建均已通过，v1.0.0 的 Windows 安装包/便携版已随 Release 提供。正式广泛分发前，建议先在目标 Windows 机器上启动运行检查（或重新执行 `npm run desktop:build`）。
 
 ---
 
