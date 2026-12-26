@@ -1,0 +1,41 @@
+node_modules/
+dist/
+/build/
+release/
+qa/
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+coverage/
+*.tsbuildinfo
+
+# server runtime data & secrets
+apps/server/data/
+apps/server/uploads/
+apps/server/*.sqlite
+apps/server/*.db
+
+# local runtime
+.tmp/
+_libinspect/
+artifacts/
+*.keystore
+*.jks
+key.properties
+
+# android / gradle
+apps/mobile/android/.gradle/
+apps/mobile/android/build/
+apps/mobile/android/app/build/
+apps/mobile/android/local.properties
+apps/mobile/android/capacitor-cordova-android-plugins/
+apps/mobile/android/.idea/
+apps/mobile/android/app/src/main/assets/public/
+apps/mobile/android/app/src/main/assets/capacitor.config.json
+
+# electron output
+apps/desktop/renderer/
+apps/desktop/out/

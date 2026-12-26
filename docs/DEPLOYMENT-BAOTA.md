@@ -1,0 +1,304 @@
+# 在阿里云 + 宝塔面板部署听波日志服务端
+
+本文以 **Alibaba Cloud ECS（Linux，Ubuntu 22.04/24.04 或 Alibaba Cloud Linux 3）+ 宝塔面板** 为例，部署听波日志的服务端、管理后台、网页版客户端与 WebSocket 聊天。服务端对宿主机的要求只有 **Node.js ≥ 22.13**（推荐 Node 24 LTS），不需要额外数据库服务：数据存储使用 Node.js 内置的 `node:sqlite`。
+
+> 听波日志服务端包含「邀请制账户 + 管理后台 + 聊天 + ADIF/QSL 平台代理 + 版本发布」，因此必须部署在可被客户端访问的 HTTPS 域名下。Android 端已在 WebView 中允许 HTTP，但**正式使用强烈建议开启 HTTPS**（宝塔面板可一键申请 Let's Encrypt 免费证书）。
+
+---
+
+## 1. 准备
+
+1. 一台阿里云 ECS，至少 1 核 2 GB 内存、20 GB 系统盘。
+   - 构建时 Vite/TypeScript 与 Electron 不相关，但 `npm ci` 会占用较多内存和磁盘；建议 2 GB 内存 + 2 GB Swap。
+   - 如果只部署服务端，推荐 **2 核 4 GB**。
+2. 已安装宝塔面板（免费版即可）。
+3. 一个已解析到 ECS 公网 IP 的域名，例如 `log.example.com`。
+   - 中国内地地域的 ECS 绑定域名对外提供网站服务，需要完成 ICP 备案；请按阿里云要求办理。香港及海外地域通常不需要备案。
+4. 云服务器安全组与宝塔防火墙只放行 **80 / 443**（SSH 22 按需限制来源）。**不要把 8787 端口直接暴露公网**。
+5. 在宝塔「软件商店」安装 **Node.js 版本管理器**，安装 **Node 24 LTS**（至少 22.13）。
+6. 在宝塔「软件商店」安装 **Nginx**（推荐 1.24 或更高）。PM2 可选（也可以用 systemd）。
+
+---
+
+## 2. 上传代码与构建
+
+推荐用 Git：
+
+```bash
+cd /www/wwwroot
+git clone https://github.com/BA4IIT/tingbo-log.git
+cd tingbo-log
+npm ci
+npm run build
+```
+
+如果网络无法访问 GitHub，可在本地构建后打包上传，或使用你自己镜像的仓库地址。
+
+> `npm ci` 会安装全部 workspace 依赖并执行构建所需的工具链。服务端生产运行只依赖 `express`、`multer`、`ws` 与 `@tingbo/core`，构建完成后可执行 `npm prune --omit=dev` 减少体积；但再次升级重新构建前需要重新 `npm ci`。
+
+构建产物包括：
+
+- 服务端：`apps/server/dist/`
+- 管理后台：`apps/admin/dist/`
+- 网页/桌面/Android 共用客户端：`apps/client/dist/`
+- 核心库：`packages/core/dist/`
+
+如只需重新构建某一部分：
+
+```bash
+npm run build:core
+npm run build:server
+npm run build:admin
+npm run build:client
+```
+
+---
+
+## 3. 数据目录与环境变量
+
+> **重要**：数据目录不要放在会随代码更新被删除的位置。推荐：
+>
+> ```bash
+> mkdir -p /www/wwwroot/tingbo-data
+> chown -R www:www /www/wwwroot/tingbo-data   # 若服务以 www 用户运行
+> chmod 700 /www/wwwroot/tingbo-data
+> ```
+
+创建环境变量文件，例如 `/www/wwwroot/tingbo.env`：
+
+```ini
+NODE_ENV=production
+HOST=127.0.0.1
+PORT=8787
+TB_DATA_DIR=/www/wwwroot/tingbo-data
+TB_PUBLIC_URL=https://log.example.com
+
+# 反向代理（Nginx）下保持 1；直接用端口访问时可设为 0 以减少伪造 X-Forwarded-* 的影响
+TB_TRUST_PROXY=1
+
+# 版本发布包上传上限（字节），默认 500 MiB
+TB_MAX_UPLOAD_BYTES=524288000
+
+# 可选：首次初始化时指定管理后台初始账户。不设置则自动生成随机账户与密码。
+# TB_ADMIN_USER=tbadmin_xxx
+# TB_ADMIN_PASSWORD=请使用高强度随机密码
+```
+
+环境变量说明：
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `NODE_ENV` | 未设置 | 生产环境请设为 `production` |
+| `HOST` | `127.0.0.1` | 监听地址。用 Nginx 反向代理时保留 `127.0.0.1`；直接对外时设 `0.0.0.0`（不推荐） |
+| `PORT` | `8787` | 服务端端口 |
+| `TB_DATA_DIR` | `apps/server/data` | SQLite、上传文件、密钥、初始管理员凭据文件所在目录 |
+| `TB_DB_PATH` | `<data>/tingbo.sqlite` | SQLite 数据库路径（通常无需单独设置） |
+| `TB_UPLOAD_DIR` | `<data>/uploads` | 版本发布包上传目录 |
+| `TB_PUBLIC_URL` | 自动 | 对外访问地址，用于客户端下载链接与初始管理员文件中的后台地址，例如 `https://log.example.com` |
+| `TB_TRUST_PROXY` | `1` | 是否信任反向代理的 `X-Forwarded-*`；设为 `0` 关闭 |
+| `TB_MAX_UPLOAD_BYTES` | `524288000` | 上传版本包的最大字节数 |
+| `TB_ADMIN_USER` | 自动生成 | **仅首次初始化**时生效的管理后台用户名 |
+| `TB_ADMIN_PASSWORD` | 自动生成 | **仅首次初始化**时生效的管理后台初始密码 |
+
+`.env` 文件不会被服务端自动读取；请通过 PM2 的 `--node-args="--env-file=..."`、systemd `EnvironmentFile=`，或在 shell 中导出变量后启动。下文给出两种启动方式。
+
+---
+
+## 4. 启动服务端
+
+### 方式 A：PM2（宝塔 Node 项目管理常用）
+
+安装 PM2（用宝塔 Node 管理器或 `npm i -g pm2`），然后：
+
+```bash
+cd /www/wwwroot/tingbo-log
+pm2 start apps/server/dist/index.js \
+  --name tingbo-log \
+  --node-args="--env-file=/www/wwwroot/tingbo.env"
+pm2 save
+pm2 startup
+```
+
+`pm2 startup` 会输出一条需要以 root 执行的命令，按提示执行即可开机自启。
+
+查看日志（首次启动会打印随机管理后台账户与密码）：
+
+```bash
+pm2 logs tingbo-log --lines 100
+pm2 status
+```
+
+### 方式 B：systemd
+
+创建 `/etc/systemd/system/tingbo-log.service`（按实际 Node 路径修改）：
+
+```ini
+[Unit]
+Description=TingboLog server
+After=network.target
+
+[Service]
+Type=simple
+User=www
+Group=www
+WorkingDirectory=/www/wwwroot/tingbo-log
+EnvironmentFile=/www/wwwroot/tingbo.env
+ExecStart=/www/server/nodejs/v24/bin/node apps/server/dist/index.js
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+systemctl daemon-reload
+systemctl enable --now tingbo-log
+systemctl status tingbo-log
+journalctl -u tingbo-log -n 100 --no-pager
+```
+
+### 首次启动
+
+首次启动（数据库中没有管理员）时，服务端会：
+
+1. 创建一个**随机用户名与随机密码**的管理员；
+2. 在控制台打印；
+3. 同时写入 `<TB_DATA_DIR>/INITIAL_ADMIN.txt`（权限 `0600`）。
+
+请立即：
+
+```bash
+cat /www/wwwroot/tingbo-data/INITIAL_ADMIN.txt
+```
+
+登录 `https://log.example.com/admin/`，在后台 **系统设置** 中修改管理员密码，之后**删除该文件**：
+
+```bash
+shred -u /www/wwwroot/tingbo-data/INITIAL_ADMIN.txt 2>/dev/null || rm -f /www/wwwroot/tingbo-data/INITIAL_ADMIN.txt
+```
+
+如果忘记管理员密码，可在服务器上重新生成（会让所有管理员会话失效）：
+
+```bash
+cd /www/wwwroot/tingbo-log
+node --env-file=/www/wwwroot/tingbo.env apps/server/dist/cli/reset-admin.js
+```
+
+> 管理后台登录需要图形验证码（SVG），验证码不区分大小写，5 分钟内有效。登录失败次数过多会触发 15 分钟限流。
+
+在管理后台完成：
+
+- **账户管理**：新增账户。系统会生成唯一 8 位账户 ID 与随机密码，并弹窗展示一次；请安全转交用户。
+- **功能管理**：按需关闭/开启聊天、数字模式、QSL、奖项、云同步、ADIF 等功能；也可以发布公告、开启维护模式（维护模式阻止新的用户登录，但不影响管理员）。
+- **版本发布**：发布 Android APK / Windows 安装包 / 其他平台版本，填写版本号、更新说明、下载地址（也可上传文件）。客户端会自动读取 `/api/app/latest` 并提示更新。
+- **聊天审计**：查看好友之间的聊天记录（按需求，管理员需要能查看聊天内容）。
+- **操作日志**：查看管理员敏感操作记录。
+
+健康检查：
+
+```bash
+curl http://127.0.0.1:8787/api/health
+```
+
+---
+
+## 5. 宝塔 Nginx 反向代理 + HTTPS
+
+在宝塔中新建网站（纯静态站点即可），域名填 `log.example.com`，然后进入该网站的 **配置文件**，将 `location /` 相关的 PHP/默认配置替换为下面的反向代理配置（端口与上面的 `PORT` 一致）：
+
+```nginx
+# 允许上传较大的 Android APK / 桌面安装包（与 TB_MAX_UPLOAD_BYTES 匹配）
+client_max_body_size 512m;
+
+# WebSocket：好友聊天与实时通知
+location ^~ /ws {
+    proxy_pass http://127.0.0.1:8787;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+}
+
+location / {
+    proxy_pass http://127.0.0.1:8787;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 300s;
+    proxy_send_timeout 300s;
+    # 大版本包上传时避免代理先把请求体落盘/缓冲；不设置也可
+    proxy_request_buffering off;
+}
+```
+
+如果宝塔面板自动生成了站点伪静态/SSL 相关 `location` 片段，保持不冲突即可。保存后执行 Nginx 重载。
+
+### SSL
+
+1. 宝塔网站→SSL→Let's Encrypt，申请免费证书，选择域名并开启「强制 HTTPS」。
+2. 确认 `TB_PUBLIC_URL` 已改为 `https://log.example.com`，然后重启服务端。
+3. 用浏览器打开 `https://log.example.com/admin/` 与 `https://log.example.com/app/` 测试。
+4. WebSocket 测试：登录客户端后，打开浏览器开发者工具 Network → WS，确认 `wss://log.example.com/ws` 连接成功。宝塔的「防跨站攻击/防火墙」可能干扰 WebSocket；如连接失败请检查 Nginx 是否包含上面的 Upgrade/Connection 配置与超时设置。
+5. 客户端（Android/桌面）服务器地址填写 `https://log.example.com`，**不要**填 `:8787`（8787 仅监听本机/内网）。
+
+### 验证清单
+
+- [ ] `curl https://log.example.com/api/health` 返回 `{"ok":true...}`
+- [ ] `https://log.example.com/admin/` 能打开管理后台并登录
+- [ ] `https://log.example.com/app/` 能打开网页版并登录
+- [ ] 客户端能拉取图形验证码、登录、发起 WebSocket 连接
+- [ ] 版本发布上传一个文件，公开首页 `/` 能显示下载卡片
+- [ ] 重启服务后数据仍在（`TB_DATA_DIR` 正确）
+- [ ] 只开放 80/443，8787 未暴露公网
+
+---
+
+## 6. 备份、升级与排错
+
+### 备份
+
+需要备份的只有 `TB_DATA_DIR`：
+
+- `tingbo.sqlite`（及运行时的 `-wal` / `-shm` 文件）
+- `uploads/`（版本发布包）
+- 建议将 `tingbo.env` 也纳入安全备份（含初始管理员信息时尤其注意）
+
+**最稳妥**的做法是短暂停止服务后复制整个数据目录：
+
+```bash
+systemctl stop tingbo-log
+tar czf /www/backup/tingbo-$(date +%F-%H%M).tar.gz -C /www/wwwroot tingbo-data
+systemctl start tingbo-log
+```
+
+### 升级
+
+```bash
+cd /www/wwwroot/tingbo-log
+git pull --ff-only
+npm ci
+npm run build
+npm prune --omit=dev
+# 重启服务（PM2: pm2 restart tingbo-log；systemd: systemctl restart tingbo-log）
+```
+
+升级服务端不会影响客户端本地日志与云端实例（Wavelog/Cloudlog）中的数据。建议升级前备份 `TB_DATA_DIR`。
+
+### 常见问题
+
+- **登录时提示验证码错误/过期**：验证码保存在内存中，服务端重启会清除；刷新验证码即可。多个服务端实例/多进程负载均衡不共享内存验证码，**不要**在未做会话粘滞的情况下横向扩容。
+- **浏览器能上网但客户端连不上**：服务端监听在 `127.0.0.1` 时只有 Nginx 能访问；客户端必须用域名 HTTPS，不能访问 `127.0.0.1`。
+- **版本发布上传失败 413**：增大 Nginx `client_max_body_size`，并确认 `TB_MAX_UPLOAD_BYTES` 足够大。
+- **WebSocket 断开/重连**：检查 Nginx `/ws` 的 `proxy_read_timeout` 与 `Upgrade`/`Connection` 头；不要用普通 TCP 负载均衡直接转发而不带 WebSocket 配置。
+- **Android 无法连接 HTTP 地址**：Android 端已允许 HTTP 连接以兼容自建服务器，但强烈建议使用 HTTPS；若使用 HTTP 请确认服务端没有被浏览器/网络策略拦截（登录页会显示明文传输警告）。
+- **管理员忘记密码**：使用上面的 `reset-admin.js`；该脚本会重置管理员并为所有管理员会话失效。
+- **`node:sqlite` 报错/找不到**：确认 Node.js 版本 ≥ 22.13；宝塔 Node 管理器安装 24 LTS 最稳妥。

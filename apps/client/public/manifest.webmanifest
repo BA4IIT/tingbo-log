@@ -1,0 +1,17 @@
+{
+  "name": "听波日志 · TingboLog",
+  "short_name": "听波日志",
+  "description": "业余无线电通联日志、QSL、奖项追踪与 FT8/FT4、CW、SSTV 工具",
+  "lang": "zh-CN",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#05121a",
+  "theme_color": "#05121a",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

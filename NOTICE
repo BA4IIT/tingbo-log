@@ -1,0 +1,39 @@
+听波日志 · TingboLog
+Copyright (C) 2026 TingboLog Contributors
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+Source code: https://github.com/BA4IIT/tingbo-log
+
+Third-party components
+----------------------
+
+* FT8 and FT4 encoding/decoding uses @e04/ft8ts 0.0.18 (GPL-3.0),
+  a TypeScript port of the WSJT-X algorithms by e04.
+  https://github.com/e04/ft8ts
+  License copy: licenses/ft8ts-GPL-3.0.txt
+
+* Callsign, country and DXCC data uses the MIT-licensed ham2k libraries:
+  @ham2k/lib-callsigns, @ham2k/lib-country-files, @ham2k/lib-dxcc-data.
+  https://github.com/ham2k/ham-js-libs
+  License copies: licenses/ham2k-MIT.txt, licenses/ham2k-dxcc-MIT.txt
+
+* The application is built with React, Express, Electron, Capacitor, Vite,
+  TypeScript, lucide-react, ws, multer and other open-source packages.
+  A summary with licenses is in THIRD_PARTY.md.
+
+The full source for this application, including build scripts and the
+license texts of the packages above, is available in the same repository
+under the GPL-3.0-or-later.  If you received a binary without the source,
+you may obtain the corresponding source from the repository URL above.

@@ -1,0 +1,33 @@
+{
+  "name": "@tingbo/client",
+  "version": "1.0.0",
+  "private": true,
+  "description": "听波日志跨平台客户端（Web / Android WebView / Electron）",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@capacitor/browser": "7.0.5",
+    "@capacitor/core": "7.6.11",
+    "@capacitor/filesystem": "7.1.9",
+    "@capacitor/share": "7.0.4",
+    "@e04/ft8ts": "0.0.18",
+    "@tingbo/core": "1.0.0",
+    "lucide-react": "1.96.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "5.2.0",
+    "terser": "^5.51.4",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  }
+}

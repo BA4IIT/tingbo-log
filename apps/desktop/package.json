@@ -1,0 +1,90 @@
+{
+  "name": "@tingbo/desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "听波日志 Windows / macOS / Linux 桌面端（Electron）",
+  "license": "GPL-3.0-or-later",
+  "author": "TingboLog Contributors <tingbolog@users.noreply.github.com>",
+  "homepage": "https://github.com/BA4IIT/tingbo-log",
+  "main": "main.cjs",
+  "scripts": {
+    "dev": "npm run copy:renderer && electron .",
+    "start": "electron .",
+    "copy:renderer": "node scripts/copy-renderer.mjs",
+    "build": "npm run copy:renderer && electron-builder --win --x64",
+    "build:win": "npm run copy:renderer && electron-builder --win --x64",
+    "build:dir": "npm run copy:renderer && electron-builder --win --x64 --dir",
+    "build:mac": "npm run copy:renderer && electron-builder --mac",
+    "build:linux": "npm run copy:renderer && electron-builder --linux"
+  },
+  "devDependencies": {
+    "electron": "40.10.6",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.tingbo.log",
+    "productName": "听波日志",
+    "copyright": "Copyright © 2026 TingboLog Contributors",
+    "directories": {
+      "output": "out",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "compression": "normal",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "TingboLog-${version}-win-${arch}-${target}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "听波日志",
+      "unicode": true,
+      "artifactName": "TingboLog-${version}-win-${arch}-setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "TingboLog-${version}-win-${arch}-portable.${ext}"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["x64", "arm64"]
+        },
+        {
+          "target": "zip",
+          "arch": ["x64", "arm64"]
+        }
+      ],
+      "category": "public.app-category.utilities",
+      "icon": "build/icon.png"
+    },
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "category": "Network",
+      "icon": "build/icon.png",
+      "maintainer": "TingboLog Contributors <tingbolog@users.noreply.github.com>",
+      "synopsis": "Amateur radio contact log",
+      "description": "听波日志：本地优先的业余无线电通联日志、ADIF、QSL、奖项追踪与 FT8/FT4、CW、SSTV 工具。"
+    }
+  }
+}

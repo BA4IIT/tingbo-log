@@ -1,0 +1,196 @@
+import { Router } from 'express';
+import {
+  ADMIN_SESSION_TTL_MS, USER_SESSION_TTL_MS, asyncHandler, createSession, deleteSessionByToken, getClientIp,
+  makeAdminAuth, makeUserAuth, parseBearer, publicUser, readString, requireAdmin, requireUser, type AdminRow,
+  type AppContext, type UserRow,
+} from '../context.js';
+import { audit, getSettings } from '../db.js';
+import { hashPassword, isStrongEnoughPassword, verifyPassword } from '../security.js';
+
+export function createAuthRouter(ctx: AppContext): Router {
+  const router = Router();
+  const userAuth = makeUserAuth(ctx);
+  const adminAuth = makeAdminAuth(ctx);
+
+  // -------------------------------------------------------------------------
+  // User login
+  // -------------------------------------------------------------------------
+  router.post('/auth/login', (req, res) => {
+    const body = req.body || {};
+    const username = readString(body.username, 64);
+    const password = typeof body.password === 'string' ? body.password : '';
+    const ip = getClientIp(req);
+    const limiterKey = `user:${ip}:${username.toLowerCase()}`;
+    const retry = ctx.limiter.check(limiterKey);
+    if (retry > 0) {
+      res.setHeader('Retry-After', String(retry));
+      res.status(429).json({ error: 'too_many_attempts', message: `尝试次数过多，请在 ${Math.ceil(retry / 60)} 分钟后重试` });
+      return;
+    }
+    if (!ctx.captchaService.verify(String(body.captchaId || ''), String(body.captchaAnswer || ''))) {
+      ctx.limiter.fail(limiterKey);
+      res.status(400).json({ error: 'captcha_invalid', message: '验证码错误或已过期，请刷新验证码' });
+      return;
+    }
+    if (!username || !password) {
+      ctx.limiter.fail(limiterKey);
+      res.status(400).json({ error: 'invalid_request', message: '请输入用户名和密码' });
+      return;
+    }
+    if (getSettings(ctx.db).maintenance) {
+      res.status(503).json({ error: 'maintenance', message: '系统正在维护，暂时无法登录，请稍后再试' });
+      return;
+    }
+    const user = ctx.db.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE').get(username) as unknown as UserRow | undefined;
+    const ok = user ? verifyPassword(password, user.password_hash) : false;
+    if (!user || !ok) {
+      ctx.limiter.fail(limiterKey);
+      res.status(401).json({ error: 'invalid_credentials', message: '用户名或密码错误' });
+      return;
+    }
+    ctx.limiter.reset(limiterKey);
+    if (user.status !== 'active') {
+      res.status(403).json({ error: 'account_banned', message: user.banned_reason ? `账户已被封禁：${user.banned_reason}` : '账户已被封禁，请联系管理员' });
+      return;
+    }
+    const session = createSession(ctx, 'user', user.id, USER_SESSION_TTL_MS, req);
+    const now = new Date().toISOString();
+    ctx.db.prepare('UPDATE users SET last_login_at = ?, last_login_ip = ? WHERE id = ?').run(now, ip, user.id);
+    const settings = getSettings(ctx.db);
+    res.json({
+      token: session.token,
+      expiresAt: session.expiresAt,
+      user: publicUser({ ...user, last_login_at: now }),
+      features: settings.features,
+      announcement: settings.announcement,
+      maintenance: settings.maintenance,
+    });
+  });
+
+  router.post('/auth/logout', (req, res) => {
+    const token = parseBearer(req);
+    if (token) deleteSessionByToken(ctx, token);
+    res.json({ ok: true });
+  });
+
+  router.get('/me', userAuth, (req, res) => {
+    const user = requireUser(res);
+    const settings = getSettings(ctx.db);
+    res.json({ user: publicUser(user), features: settings.features, announcement: settings.announcement, maintenance: settings.maintenance });
+  });
+
+  router.get('/features', userAuth, (req, res) => {
+    res.json(getSettings(ctx.db));
+  });
+
+  router.post('/me/password', userAuth, (req, res) => {
+    const user = requireUser(res);
+    const current = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+    const next = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+    if (!verifyPassword(current, user.password_hash)) {
+      res.status(400).json({ error: 'invalid_password', message: '当前密码不正确' });
+      return;
+    }
+    if (!isStrongEnoughPassword(next)) {
+      res.status(400).json({ error: 'weak_password', message: '新密码长度需为 8–128 位' });
+      return;
+    }
+    ctx.db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').run(hashPassword(next), new Date().toISOString(), user.id);
+    // Keep the current session, revoke all other sessions.
+    const currentHash = res.locals.session.token_hash;
+    ctx.db.prepare('DELETE FROM sessions WHERE kind = ? AND subject_id = ? AND token_hash != ?').run('user', user.id, currentHash);
+    audit(ctx.db, 'user', user.id, 'user.password.change', null, getClientIp(req));
+    res.json({ ok: true, message: '密码已修改，其他设备上的登录已失效' });
+  });
+
+  // -------------------------------------------------------------------------
+  // Admin login
+  // -------------------------------------------------------------------------
+  router.post('/admin/auth/login', (req, res) => {
+    const body = req.body || {};
+    const username = readString(body.username, 64);
+    const password = typeof body.password === 'string' ? body.password : '';
+    const ip = getClientIp(req);
+    const limiterKey = `admin:${ip}:${username.toLowerCase()}`;
+    const retry = ctx.limiter.check(limiterKey);
+    if (retry > 0) {
+      res.setHeader('Retry-After', String(retry));
+      res.status(429).json({ error: 'too_many_attempts', message: `尝试次数过多，请在 ${Math.ceil(retry / 60)} 分钟后重试` });
+      return;
+    }
+    if (!ctx.captchaService.verify(String(body.captchaId || ''), String(body.captchaAnswer || ''))) {
+      ctx.limiter.fail(limiterKey);
+      res.status(400).json({ error: 'captcha_invalid', message: '验证码错误或已过期，请刷新验证码' });
+      return;
+    }
+    if (!username || !password) {
+      ctx.limiter.fail(limiterKey);
+      res.status(400).json({ error: 'invalid_request', message: '请输入管理员账户和密码' });
+      return;
+    }
+    const admin = ctx.db.prepare('SELECT * FROM admins WHERE id = 1').get() as unknown as AdminRow | undefined;
+    const ok = admin && admin.username.toLowerCase() === username.toLowerCase() && verifyPassword(password, admin.password_hash);
+    if (!admin || !ok) {
+      ctx.limiter.fail(limiterKey);
+      res.status(401).json({ error: 'invalid_credentials', message: '管理员账户或密码错误' });
+      return;
+    }
+    ctx.limiter.reset(limiterKey);
+    const session = createSession(ctx, 'admin', String(admin.id), ADMIN_SESSION_TTL_MS, req);
+    audit(ctx.db, 'admin', admin.username, 'admin.login', null, ip);
+    res.json({
+      token: session.token,
+      expiresAt: session.expiresAt,
+      admin: { id: String(admin.id), username: admin.username },
+    });
+  });
+
+  router.post('/admin/auth/logout', (req, res) => {
+    const token = parseBearer(req);
+    if (token) deleteSessionByToken(ctx, token);
+    res.json({ ok: true });
+  });
+
+  router.get('/admin/me', adminAuth, (req, res) => {
+    const admin = requireAdmin(res);
+    res.json({ admin: { id: String(admin.id), username: admin.username } });
+  });
+
+  router.post('/admin/me/password', adminAuth, (req, res) => {
+    const admin = requireAdmin(res);
+    const current = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+    const next = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+    if (!verifyPassword(current, admin.password_hash)) {
+      res.status(400).json({ error: 'invalid_password', message: '当前密码不正确' });
+      return;
+    }
+    if (!isStrongEnoughPassword(next)) {
+      res.status(400).json({ error: 'weak_password', message: '新密码长度需为 8–128 位' });
+      return;
+    }
+    ctx.db.prepare('UPDATE admins SET password_hash = ?, updated_at = ? WHERE id = 1').run(hashPassword(next), new Date().toISOString());
+    const currentHash = res.locals.session.token_hash;
+    ctx.db.prepare('DELETE FROM sessions WHERE kind = ? AND subject_id = ? AND token_hash != ?').run('admin', String(admin.id), currentHash);
+    audit(ctx.db, 'admin', admin.username, 'admin.password.change', null, getClientIp(req));
+    res.json({ ok: true, message: '管理员密码已修改' });
+  });
+
+  return router;
+}
+
+export function createCaptchaRouter(ctx: AppContext): Router {
+  const router = Router();
+  const handler = (req: express.Request, res: express.Response) => {
+    const challenge = ctx.captchaService.create();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ captchaId: challenge.id, id: challenge.id, image: challenge.image, expiresIn: challenge.expiresIn });
+  };
+  router.get('/auth/captcha', handler);
+  router.get('/admin/auth/captcha', handler);
+  return router;
+}
+
+// Imported here only for type usage in the captcha handler signature.
+import type express from 'express';
+
+export { asyncHandler };

@@ -1,0 +1,40 @@
+{
+  "name": "tingbo-log",
+  "version": "1.0.0",
+  "private": true,
+  "description": "听波日志 — 跨平台业余无线电通联日志（Android / Windows / macOS / Linux）",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/client",
+    "apps/admin",
+    "apps/server",
+    "apps/desktop",
+    "apps/mobile"
+  ],
+  "scripts": {
+    "build:core": "npm run build -w @tingbo/core",
+    "build:client": "npm run build -w @tingbo/client",
+    "build:admin": "npm run build -w @tingbo/admin",
+    "build:server": "npm run build -w @tingbo/server",
+    "build": "npm run build:core && npm run build:client && npm run build:admin && npm run build:server",
+    "test": "npm run test -w @tingbo/core && npm run test -w @tingbo/server",
+    "typecheck": "npm run typecheck -w @tingbo/core && npm run typecheck -w @tingbo/client && npm run typecheck -w @tingbo/admin && npm run typecheck -w @tingbo/server",
+    "dev:client": "npm run dev -w @tingbo/client",
+    "dev:admin": "npm run dev -w @tingbo/admin",
+    "dev:server": "npm run dev -w @tingbo/server",
+    "start": "npm run start -w @tingbo/server",
+    "desktop:build": "npm run build:client && npm run build -w @tingbo/desktop",
+    "android:sync": "npm run build:client && npm run sync -w @tingbo/mobile",
+    "android:build": "npm run android:sync && npm run build -w @tingbo/mobile"
+  },
+  "allowScripts": {
+    "electron": true,
+    "esbuild": true,
+    "electron-winstaller": true
+  }
+}

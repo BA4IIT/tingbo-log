@@ -1,0 +1,259 @@
+# 听波日志 · TingboLog
+
+**本地优先的业余无线电通联日志。Android、Windows、macOS、Linux 与 Web 共用一套数据格式与界面。**
+
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3%20or%20later-35d0ba.svg)](LICENSE)
+[![Node](https://img.shields.io/badge/Node-%E2%89%A522.13-35d0ba.svg)](https://nodejs.org/)
+[![Platforms](https://img.shields.io/badge/Android%20%7C%20Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Web-35d0ba.svg)](#)
+
+听波日志（**TingboLog**）把 QSO 录入与检索、ADIF 3.1.4 交换、**曾通联**提示、纸质与电子 QSL、DXCC/WAS/WAZ/WPX/VUCC/IOTA 奖项进度，以及内置的 FT8/FT4、CW、SSTV 工具整合在一起。日志默认保存在你的设备上；登录后可加入邀请制社区、通过账户 ID 添加好友聊天，并从管理员处获取软件更新。
+
+> 本项目采用 **GNU GPL-3.0-or-later**。源代码、构建脚本与许可证文本均在仓库中；详见 [LICENSE](LICENSE)、[NOTICE](NOTICE) 与 [THIRD_PARTY.md](THIRD_PARTY.md)。
+
+![听波日志概览](docs/screenshots/dashboard.png)
+
+---
+
+## 功能
+
+### 日志与 ADIF
+
+- **手动 QSO 录入与编辑**：呼号（输入时自动识别 DXCC 实体、CQ/ITU 分区、WPX 前缀与网格）、UTC 日期/时间、波段与频率、模式与子模式、双向 RST、卫星名称与卫星模式、网格/VUCC 网格、州/省、IOTA、姓名、QTH、备注、设备/发射功率、QSL 渠道状态等。
+- **“曾通联”提示**：输入呼号时即时查询本地日志，显示是否通过、通联次数、最近一次时间/波段/模式与各渠道确认情况；新呼号会明确标记为“新呼号”。
+- **日志簿**：多日志簿、颜色区分、每个 QSO 归属、新增/重命名/删除；可按日志簿、波段、模式、QSL 状态、文本搜索与时间倒序/正序筛选。
+- **ADIF 3.1.4 导入/导出**：解析器读取 ADIF 头、字段长度与类型指示符，支持 Unicode 长度按字符计算，保留未知字段及其 ADIF 类型；导入前预览，按呼号/日期/时间/波段/模式识别重复记录；导出带标准头（`PROGRAMID TINGBOLOG`、`PROGRAMVERSION`、`ADIF_VER 3.1.4`）。详见 [docs/ADIF.md](docs/ADIF.md)。
+- **CSV / JSON 备份与合并**：CSV 用于表格分析；JSON 备份保留站台设置、日志簿、QSO 全部数据、奖项申请标记与偏好（出于安全不包含云端/平台 API Key）。导入 JSON 可选合并或替换。
+
+### QSL 与奖项
+
+- **五个确认渠道**：纸质卡片、ARRL LoTW、eQSL、QRZ Logbook、Club Log，各自可记录状态（未记录 / 已请求 / 已寄出 / 已确认）与日期。
+- **在线平台集成**（服务端代理，凭据使用 AES-256-GCM 加密存储）：
+  - **ARRL LoTW**：拉取已确认记录；上传需 TQSL 签名——桌面端可一键调用本机 TQSL，其他平台可导出待上传 ADIF 给 TQSL。
+  - **eQSL**：上传 ADIF、下载 InBox 确认。
+  - **QRZ Logbook**：单条写入（自动分批）并拉取已确认记录（需要有效 QRZ Logbook 订阅/API Key）。
+  - **Club Log**：REST API 上传 ADIF 并查询上传结果与 Log Matches。
+  - **Wavelog / Cloudlog**：上传 ADIF，管理云端同步状态（见“云端与备份”）。
+- **自动上传**：保存新 QSO 后可自动送往 eQSL / QRZ / Club Log / Wavelog-Cloudlog；LoTW 因需 TQSL 签名不在此列。
+- **六大奖项基础奖实时进度**：DXCC、WAS、WAZ、WPX、VUCC、IOTA；展示已确认、已申请、待确认数量，支持手动把条目标记为“已申请”，并可查看缺失项清单。VUCC 支持 4 位 / 6 位网格口径。详见 [docs/AWARDS.md](docs/AWARDS.md)。
+
+### 数字模式（全部本地处理）
+
+- **FT8 / FT4**：
+  - 内置开源 `@e04/ft8ts` 编解码引擎（WSJT-X 3.0.1 算法的 TypeScript 移植），支持 a7 历史解码、哈希呼号表与 1/2/3 解码深度；
+  - 与 UTC 对齐的 15 s / 7.5 s 时隙调度；接收瀑布图、解码列表、CQ 一键应答；
+  - 自动应答状态机：网格 → 信号报告 → R+报告 → RR73/73；只在正确奇偶时隙发射；
+  - 手动消息排队、CQ 模板、发射音频频率、自动写入 QSO 日志；
+  - 仅处理音频，不控制电台 PTT（请自行使用 VOX/手动 PTT 与音频线）。
+- **CW 莫尔斯**：随机字母/数字/呼号/短句练习与侧音播放、可调 WPM/音调/音量、实时抄收（麦克风）与 WAV/MP3 等音频文件解码（自动估计 WPM 与置信度）。
+- **SSTV**：完整支持 **Martin 1/2、Scottie 1/2/DX、Robot 36/72** 的图像编码与音频解码；选择图片、内置测试图、发射预览、播放与 WAV 保存；从文件或麦克风接收、自动识别 VIS、保存 PNG。
+
+![FT8 面板](docs/screenshots/ft8.png)
+
+### 社区、账户与管理后台
+
+- **邀请制**：不开放公开注册；管理员在后台创建账户，分配唯一数字账户 ID 与随机初始密码。
+- **好友与聊天**：只能通过账户 ID 查找并添加好友，对方接受后才能聊天；WebSocket 实时消息、未读提示、在线状态；聊天记录保存在服务端，管理员可在“聊天审计”中查看。
+- **管理后台**：概览统计、账户管理（新增/编辑/封禁/重置密码）、版本发布（上传 APK/安装包或外链、发布/取消发布、强制更新标记）、功能开关（FT8/CW/SSTV/聊天/QSL/奖项/云同步/ADIF）、公告、维护模式、聊天审计、操作日志、管理员密码修改。
+- **客户端更新**：登录后自动查询 `/api/app/latest`，发现新版本时在客户端顶部提示下载；Android 与桌面端支持从服务端发布的安装包下载。
+- **安全**：密码使用 scrypt 哈希；登录需 SVG 图形验证码，失败过多限流；会话只保存令牌哈希；首次启动随机生成管理员账户与密码并写入仅本人可读的 `INITIAL_ADMIN.txt`；平台凭据 AES-256-GCM 加密。
+
+---
+
+## 架构
+
+```
+tingbo-log/
+├─ packages/core/       # 领域核心：ADIF、呼号/DXCC、QSO、奖项、FT8/FT4、CW、SSTV、WAV、备份
+├─ apps/server/         # Express + ws + node:sqlite：账户/管理后台/聊天/QSL 代理/版本发布
+├─ apps/admin/          # React + Vite 管理后台
+├─ apps/client/         # React + Vite 客户端（Web / Electron / Capacitor 共用）
+├─ apps/desktop/        # Electron 桌面壳（Windows/macOS/Linux）
+├─ apps/mobile/         # Capacitor Android 工程
+├─ docs/                # 部署、ADIF、奖项与使用说明
+└─ licenses/            # 第三方许可证副本
+```
+
+- 客户端数据存储：Web/PWA 与 Android 使用 IndexedDB（按服务端 + 账户 ID 隔离）；Electron 通过安全的 preload 桥写入本地 JSON 文件。
+- 服务端无需独立数据库服务，仅使用 Node.js 内置 `node:sqlite`。
+- 认证：Bearer 令牌；客户端在服务器临时不可达时可用尚未过期的缓存会话离线使用日志，恢复网络后重新校验。
+- 版本：Node 24.22.2、Electron 40、React 19、Vite 7、Express 4、TypeScript 5.9。
+
+---
+
+## 快速开始
+
+### 环境要求
+
+- **Node.js ≥ 22.13**（推荐 Node 24 LTS）；npm 11+。
+- 桌面端打包：Electron / electron-builder；Windows 安装包在 Windows 上构建。
+- Android 构建：JDK 17、Android SDK Platform 35、Build-Tools 35.0.0（命令 `npm run android:build` 会自动读取 `JAVA_HOME` 与 `ANDROID_HOME`）。
+- Web/PWA：现代 Chromium 浏览器。FT8/FT4 需要设备支持 12 kHz Web Audio 上下文，CW/SSTV 需要麦克风权限。
+
+### 安装、构建、运行本地服务端
+
+```bash
+git clone https://github.com/BA4IIT/tingbo-log.git
+cd tingbo-log
+npm ci
+npm run build
+NODE_ENV=production node apps/server/dist/index.js
+```
+
+默认监听 `127.0.0.1:8787`。构建完成后：
+
+- 网页客户端：<http://127.0.0.1:8787/app/>
+- 管理后台：<http://127.0.0.1:8787/admin/>
+- 下载首页：<http://127.0.0.1:8787/>
+- 健康检查：<http://127.0.0.1:8787/api/health>
+
+**首次启动**会生成随机管理员账户与密码，并写入 `apps/server/data/INITIAL_ADMIN.txt`（也可在控制台看到）。首次登录后在管理后台“系统设置”中修改密码；随后新增用户账户并在客户端登录。**听波日志客户端必须登录后才能使用**；登录所需账户由管理员后台创建。
+
+> 安装 Electron 依赖时如果下载失败，可设置镜像后重试：
+>
+> ```bash
+> # PowerShell
+> $env:ELECTRON_MIRROR='https://npmmirror.com/mirrors/electron/'
+> node node_modules/electron/install.js
+> ```
+>
+> npm 11 默认阻止安装脚本时，可能需要执行 `npm install-scripts approve electron esbuild electron-winstaller`（或根据 npm 提示处理）。
+
+生产部署（阿里云 + 宝塔、HTTPS、Nginx、WebSocket、初始管理员与备份）见 [docs/DEPLOYMENT-BAOTA.md](docs/DEPLOYMENT-BAOTA.md)。
+
+### 开发与构建命令
+
+```bash
+npm run dev:server      # tsx watch
+npm run dev:client      # Vite（代理 /api /ws 到 8787）
+npm run dev:admin       # 管理后台 Vite
+npm test                # core + server 单元测试
+npm run typecheck       # 所有 workspace 类型检查
+npm run build           # core → client → admin → server
+npm run android:sync    # 构建客户端并 cap sync android
+npm run android:build   # 构建 Debug APK
+npm run desktop:build   # 构建客户端并打包 Windows 安装包/便携版
+```
+
+### 桌面包与 Android 包
+
+- **Windows**：`npm run desktop:build`，输出在 `apps/desktop/out/`（NSIS 安装版与 Portable 版）。macOS / Linux 可在对应系统上执行 `npm run build:mac -w @tingbo/desktop` / `npm run build:linux -w @tingbo/desktop`。
+- **Android**：`npm run android:build`，Debug APK 在 `apps/mobile/android/app/build/outputs/apk/debug/`。发布前请配置自己的 release 签名（见下）。
+- 发布包可通过管理后台“版本发布”上传，客户端更新检查会自动读取并按平台展示下载地址。
+
+**Android 发布签名**（不要提交密钥到仓库）：
+
+```bash
+keytool -genkeypair -v -keystore tingbo-release.jks -alias tingbo -keyalg RSA -keysize 2048 -validity 10000
+```
+
+在 `apps/mobile/android/key.properties` 写入（已在 `.gitignore` 中忽略）：
+
+```ini
+storePassword=...
+keyPassword=...
+keyAlias=tingbo
+storeFile=/absolute/path/tingbo-release.jks
+```
+
+然后在 `apps/mobile/android/app/build.gradle` 中配置 release `signingConfig`，再执行 `npm run build:release -w @tingbo/mobile`。请**妥善备份 keystore**——丢失后将无法为已安装的应用发布升级包。默认的 Debug APK 只适合测试/内部分发，不建议对外正式发布。
+
+**Windows 代码签名**：当前构建未附带 Authenticode 证书，Windows SmartScreen 可能提示“未知发布者”。正式分发请购买/使用代码签名证书，并在 electron-builder 中配置 `win.sign`（或使用 CI 的签名服务）。
+
+---
+
+## QSL 平台配置
+
+在客户端“QSL 确认”页面为各平台填写凭据。凭据由服务端加密保存，客户端不持久化保存密码/API Key；界面只显示非敏感字段与配置状态。
+
+| 平台 | 客户端配置 | 获取确认 | 上传 | 说明 |
+| --- | --- | --- | --- | --- |
+| **LoTW** | LoTW 用户名 + 密码 | ✅ 下载已确认报告 | 需 **TQSL** 签名 | 服务端不保存 TQSL 证书；桌面端可调用本机 TQSL 签名上传；其他平台导出 ADIF 后用 TQSL 上传 |
+| **eQSL** | eQSL 用户名 + 密码 | ✅ 下载 InBox | ✅ ImportADIF | 上传未确认 QSO；确认状态由同步拉取 |
+| **QRZ** | QRZ Logbook API Key | ✅ FETCH STATUS:CONFIRMED | ✅ INSERT（逐条自动分批） | 需要有效 QRZ 订阅/Logbook API |
+| **Club Log** | API Token（`cl_...`） + 呼号 | ✅ Log Matches | ✅ REST 上传并轮询结果 | 需要正确的呼号与 API 权限；遵守平台限额 |
+| **Wavelog / Cloudlog** | 实例地址 + API Key + Station Profile ID | —（由实例端确认） | ✅ 批量上传 | 支持 Wavelog / Cloudlog 的 `api/qso`；确认可在实例中处理（当前版本不从中回拉确认） |
+
+> 说明：平台适配器的解析与错误处理有单元测试（Mock 响应），但不同平台的线上行为、配额与接口变更需要真实账户进一步验证。LoTW 上传不能由服务端直接签名，必须经过 TQSL/呼号证书。QSL 平台凭据加密密钥保存在 `<TB_DATA_DIR>/secret.key`，此文件与数据目录一并备份；更换密钥会使已存凭据无法解密。
+
+---
+
+## 奖项口径
+
+- **已确认**：纸质卡片或 LoTW 确认（默认）；可在“设置 → 奖项与数字模式”打开“eQSL 确认计入奖项进度”以纳入 eQSL。QRZ Logbook、Club Log 的确认不用于 ARRL/CQ 官方奖项统计。
+- **已申请**：手工标记（保存在本地日志数据中），用于个人追踪提交进度。
+- **待确认**：已经通联但按上述口径尚未确认。
+- **已通联（仅供参考）**：不看确认状态的基础条目数。
+- 基础目标：DXCC 100 个实体、WAS 50 个州（DC 不计入州数）、WAZ 40 个 CQ 分区、WPX 400 个前缀、VUCC 100 个网格（按波段分组，默认 4 位网格口径）、IOTA 100 个岛屿。
+- 这是**基础奖**进度追踪，不等同于 ARRL/CQ 官方审核结果；Endorsement、QSL 抽查、卡片凭证要求等请以奖项主办方规则为准。
+
+---
+
+## 安全与隐私
+
+- 聊天不是端到端加密：消息存储在服务端，管理员可按需求查看（“聊天审计”）。页面内有明确提示。
+- 远程部署请使用 HTTPS。登录页对未加密的 HTTP 服务器显示警告；Android 端为兼容自建服务器允许 HTTP 连接，但仍建议启用 SSL。
+- 管理员初始账户随机生成；请立即改密并删除 `INITIAL_ADMIN.txt`。管理员登录同样需要图形验证码并有限流。
+- 登录令牌在服务端只保存哈希；Electron 本地存储中的会话值利用系统 `safeStorage` 加密（可用时），工作日志数据保存在本机用户目录。
+- Android 已关闭系统备份（`allowBackup=false`），避免日志数据随系统云备份离开设备；请使用应用内 JSON/ADIF 备份。
+- 版本发布、初始管理员、平台凭据等敏感数据均位于服务端 `TB_DATA_DIR`，请限制目录权限并做好备份。
+- JSON 备份不包含云端/平台 API Key；恢复“替换”后需要重新配置云端凭据。
+- 本应用不提供数据恢复服务；请定期导出备份。
+
+---
+
+## 测试与已验证范围
+
+自动化测试：
+
+- `packages/core`：**76 项**（ADIF 解析/导出与字段保真、呼号/DXCC、QSO/曾通联/确认匹配、六奖项统计、莫尔斯编解码、FT8 消息与自动序列状态机、7 种 SSTV 模式编解码、WAV、备份合并；详见测试文件）。
+- `apps/server`：**35 项**（提供商适配器 Mock、账户/会话/好友/聊天/管理 API、版本选择等）。
+- 类型检查与生产构建：core、client、admin、server 均通过；Web 客户端与 admin 构建产物由服务端托管。
+
+手工/端到端验证：
+
+- 管理后台登录（验证码）与创建用户；
+- 客户端登录、站台设置、手动新增 QSO、呼号自动识别与“曾通联”提示、日志检索；
+- QSL 页、奖项页、云端备份页、设置页、聊天页渲染；
+- 两个用户经 **账户 ID** 添加好友、接受请求、WebSocket 实时互发消息；管理员聊天审计可见；
+- CW 随机练习题与侧音播放；
+- SSTV 使用内置测试图编码为 Martin 1 WAV，再解码回图像（视觉比对通过）。
+
+**尚未/无法在本环境完整验证的部分**：
+
+- 真实 LoTW/eQSL/QRZ/Club Log/Wavelog 账户的线上接口与确认回写（仅有适配器单元测试与 Mock 验证）；
+- 真实 TQSL 命令行的签名上传（桌面端界面与 IPC 已实现，需安装 TQSL 并持有呼号证书）；
+- 实际电台音频链路下的 FT8/FT4 自动应答（时隙调度、编解码与 Web Worker 已实现；建议先用两台设备/音频回环测试）；
+- Android 真机上的麦克风/WebView/更新流程（工程与 APK 构建见发布产物；需实机验证）；
+- Windows Electron 打包产物在本宿主环境无法启动（Electron 二进制在构建宿主上初始化时崩溃；见“已知限制”），因此桌面端仅完成了构建，未进行本机运行截图验收。
+
+---
+
+## 已知限制
+
+1. **电子确认只作参考**：LoTW 通过 TQSL 上传；eQSL 确认默认不计入 ARRL/CQ 奖项；QRZ/Club Log 确认不进入官方奖项统计。
+2. **不控制电台硬件**：FT8/FT4/CW/SSTV 的音频处理都在本机完成，不内置 CAT/PTT；请用音频线、VOX 或电台控制软件配合。FT8/FT4 当前依赖 12 kHz Web Audio 上下文，部分 iOS/旧 WebView 可能不支持。
+3. **服务端单实例**：验证码与部分运行状态保存在内存；不要在没有会话粘滞的多进程/多实例后横向扩展。
+4. **LoTW 官方确认可延迟**：上传成功只代表 TQSL 已接受并提交；请稍后回到 QSL 页面“拉取确认”。
+5. **桌面构建**：本仓库配置了 Windows NSIS/Portable、macOS 与 Linux 构建目标，但本次交付环境主要产出/验证 Windows 构建；macOS/Linux 安装包需在对应系统上打包，且未签名构建可能被系统安全策略拦截。**Windows 构建产物未签名**（SmartScreen 提示属正常）。
+6. **Android 签名**：默认 Debug 签名仅用于测试；正式发布请替换为你的 release keystore。
+7. **UI 文案与平台**：部分平台仅提供简单表单/卡片布局，所有页面按移动端响应式设计；超长日志列表会分页/截断显示，完整数据仍保存在本地与备份中。
+8. **Electron 本机启动验证**：当前开发宿主上的 Electron 在初始化阶段崩溃（与系统/沙箱环境相关），因此未能在本机对桌面窗口做运行时验收；`electron-builder` 打包与本地客户端 Web 构建均已通过。建议在目标 Windows 机器上运行 `npm run desktop:build` 并做一次启动检查后再分发。
+
+---
+
+## 许可证与第三方
+
+本项目以 **GPL-3.0-or-later** 发布，完整条款见 [LICENSE](LICENSE)。第三方组件与许可证摘要在 [NOTICE](NOTICE) 和 [THIRD_PARTY.md](THIRD_PARTY.md)；FT8/FT4 使用的 `@e04/ft8ts`、呼号/DXCC 使用的 `@ham2k` 数据集许可证副本在 [licenses/](licenses/) 中。`@e04/ft8ts` 采用 GPL-3.0，本项目因此采用兼容的 GPL-3.0-or-later。
+
+---
+
+## 更多文档
+
+- [在阿里云 + 宝塔面板部署服务端](docs/DEPLOYMENT-BAOTA.md)
+- [ADIF 支持与字段保真](docs/ADIF.md)
+- [奖项统计口径](docs/AWARDS.md)
+- [客户端使用与 QSL/数字模式说明](docs/USER-GUIDE.md)
+
+---
+
+**73 de TingboLog Contributors** — 把每一次电波相遇，认真记下来。
