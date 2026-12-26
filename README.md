@@ -12,6 +12,15 @@
 
 ![听波日志概览](docs/screenshots/dashboard.png)
 
+## 下载
+
+安装包发布在 [GitHub Releases](https://github.com/BA4IIT/tingbo-log/releases)：
+
+- **Android**：`TingboLog-1.0.0-android-debug.apk` —— Debug 签名，适合直接安装测试；正式分发前请按下文“发布签名”使用你自己的 keystore 重新构建 Release APK。
+- **Windows**：`TingboLog-1.0.0-win-x64-setup.exe`（NSIS 安装版）与 `TingboLog-1.0.0-win-x64-portable.exe`（便携版）。未做代码签名，首次运行可能出现 SmartScreen 提示。
+- **服务端**：不在这两个客户端安装包内；请按 [部署文档](docs/DEPLOYMENT-BAOTA.md) 在服务器上运行，并由管理员在后台创建账户后才能登录使用客户端。
+- macOS / Linux 桌面安装包需在对应平台用仓库内脚本构建（见“桌面包与 Android 包”）。
+
 ---
 
 ## 功能
@@ -73,7 +82,7 @@ tingbo-log/
 └─ licenses/            # 第三方许可证副本
 ```
 
-- 客户端数据存储：Web/PWA 与 Android 使用 IndexedDB（按服务端 + 账户 ID 隔离）；Electron 通过安全的 preload 桥写入本地 JSON 文件。
+- 客户端数据存储：Web 版与 Android 使用 IndexedDB（按服务端 + 账户 ID 隔离）；Electron 通过安全的 preload 桥写入本地 JSON 文件。
 - 服务端无需独立数据库服务，仅使用 Node.js 内置 `node:sqlite`。
 - 认证：Bearer 令牌；客户端在服务器临时不可达时可用尚未过期的缓存会话离线使用日志，恢复网络后重新校验。
 - 版本：Node 24.22.2、Electron 40、React 19、Vite 7、Express 4、TypeScript 5.9。
@@ -86,8 +95,8 @@ tingbo-log/
 
 - **Node.js ≥ 22.13**（推荐 Node 24 LTS）；npm 11+。
 - 桌面端打包：Electron / electron-builder；Windows 安装包在 Windows 上构建。
-- Android 构建：JDK 17、Android SDK Platform 35、Build-Tools 35.0.0（命令 `npm run android:build` 会自动读取 `JAVA_HOME` 与 `ANDROID_HOME`）。
-- Web/PWA：现代 Chromium 浏览器。FT8/FT4 需要设备支持 12 kHz Web Audio 上下文，CW/SSTV 需要麦克风权限。
+- Android 构建：**JDK 21**（Capacitor 7.6 的 Android 插件以 Java 21 工具链编译）、Android SDK Platform 35、Build-Tools 35.0.0。命令 `npm run android:build` 会自动发现常见 JDK 21 安装目录并读取 `ANDROID_HOME` / `ANDROID_SDK_ROOT`；也可手动设置 `JAVA_HOME`。
+- Web：现代 Chromium 浏览器（Web 版页面本身需要先从服务器加载；登录后日志数据可离线使用）。FT8/FT4 需要设备支持 12 kHz Web Audio 上下文，CW/SSTV 需要麦克风权限。
 
 ### 安装、构建、运行本地服务端
 
@@ -213,8 +222,10 @@ storeFile=/absolute/path/tingbo-release.jks
 
 - 管理后台登录（验证码）与创建用户；
 - 客户端登录、站台设置、手动新增 QSO、呼号自动识别与“曾通联”提示、日志检索；
+- ADIF 导入（含未知字段/类型、长度与来源预览、无效记录提示、重复检测）与带标准头导出；导出文件保留未知字段及类型指示符；
 - QSL 页、奖项页、云端备份页、设置页、聊天页渲染；
 - 两个用户经 **账户 ID** 添加好友、接受请求、WebSocket 实时互发消息；管理员聊天审计可见；
+- FT8 手动消息模板、排队并在下一时隙成功启动发射（主线程编码、时隙调度与 Web Audio 播放）；
 - CW 随机练习题与侧音播放；
 - SSTV 使用内置测试图编码为 Martin 1 WAV，再解码回图像（视觉比对通过）。
 

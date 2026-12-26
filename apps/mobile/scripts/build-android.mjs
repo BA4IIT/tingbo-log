@@ -16,9 +16,51 @@ if (!fs.existsSync(path.join(androidDir, gradlew))) {
 }
 
 const env = { ...process.env };
-if (!env.JAVA_HOME && process.platform === 'win32') {
-  const candidate = 'C:\\Program Files\\Microsoft\\jdk-17.0.6.10-hotspot';
-  if (fs.existsSync(candidate)) env.JAVA_HOME = candidate;
+
+function javaMajor(javaHome) {
+  try {
+    const releaseFile = path.join(javaHome, 'release');
+    if (!fs.existsSync(releaseFile)) return undefined;
+    const match = /JAVA_VERSION="([^"]+)"/.exec(fs.readFileSync(releaseFile, 'utf8'));
+    return match ? Number(match[1].split('.')[0]) : undefined;
+  } catch { return undefined; }
+}
+
+function findJdk21() {
+  const roots = [];
+  if (process.platform === 'win32') {
+    if (env.ProgramFiles) roots.push(env.ProgramFiles);
+    if (env['ProgramFiles(x86)']) roots.push(env['ProgramFiles(x86)']);
+    if (env.LOCALAPPDATA) roots.push(path.join(env.LOCALAPPDATA, 'Programs', 'Eclipse Adoptium'));
+    if (env.USERPROFILE) roots.push(path.join(env.USERPROFILE, '.jdks'), path.join(env.USERPROFILE, 'tools'));
+  } else {
+    roots.push('/usr/lib/jvm', '/Library/Java/JavaVirtualMachines');
+  }
+  for (const root of roots) {
+    try {
+      for (const entry of fs.readdirSync(root)) {
+        if (!/(jdk[-_]?21|java-21|temurin-21|microsoft-jdk-21)/i.test(entry)) continue;
+        const candidate = path.join(root, entry);
+        if (fs.existsSync(path.join(candidate, 'bin', process.platform === 'win32' ? 'java.exe' : 'java'))) return candidate;
+      }
+    } catch { /* ignore */ }
+  }
+  return '';
+}
+
+if (env.JAVA_HOME && javaMajor(env.JAVA_HOME) !== undefined && javaMajor(env.JAVA_HOME) < 21) {
+  const jdk21 = findJdk21();
+  if (jdk21) {
+    console.log(`JAVA_HOME 为 Java ${javaMajor(env.JAVA_HOME)}，Capacitor 7.6 插件需要 Java 21；改用 ${jdk21}`);
+    env.JAVA_HOME = jdk21;
+  } else {
+    console.error(`当前 JAVA_HOME 为 Java ${javaMajor(env.JAVA_HOME)}，但 Capacitor 7.6 插件需要 Java 21。请安装 JDK 21 并设置 JAVA_HOME。`);
+    process.exit(1);
+  }
+}
+if (!env.JAVA_HOME) {
+  const jdk21 = findJdk21();
+  if (jdk21) env.JAVA_HOME = jdk21;
 }
 if (!env.ANDROID_HOME && !env.ANDROID_SDK_ROOT) {
   const candidate = process.platform === 'win32'

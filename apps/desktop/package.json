@@ -33,7 +33,27 @@
       "main.cjs",
       "preload.cjs",
       "renderer/**/*",
+      "build/icon.ico",
+      "build/icon.png",
       "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../../LICENSE",
+        "to": "LICENSE"
+      },
+      {
+        "from": "../../NOTICE",
+        "to": "NOTICE"
+      },
+      {
+        "from": "../../THIRD_PARTY.md",
+        "to": "THIRD_PARTY.md"
+      },
+      {
+        "from": "../../licenses",
+        "to": "licenses"
+      }
     ],
     "asar": true,
     "compression": "normal",
