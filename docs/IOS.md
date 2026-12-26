@@ -65,6 +65,15 @@ npx cap run ios
 - App Store Connect 需要应用隐私信息与隐私政策链接。按 Apple 要求，如使用了需要声明原因的 API，还需要补充应用级 `PrivacyInfo.xcprivacy`；本项目当前已使用 Capacitor 自带的隐私清单，提交前应按 Xcode 的提示补全。
 - **不要把签名证书、`AuthKey_*.p8`、Provisioning Profile 提交到仓库**。
 
+## 3.1 未签名验证构建（GitHub Actions）
+
+仓库提供手动工作流 `.github/workflows/ios-unsigned.yml`：
+
+1. 在 GitHub 仓库的 **Actions → iOS unsigned build → Run workflow** 运行；
+2. 它会在 macOS 15 runner 上执行 `npm ci`、`npm run ios:sync`、Xcode Release 编译并上传未签名 `TingboLog-iOS-unsigned.ipa` 作为 artifact。
+
+未签名 IPA **不能直接安装到 iPhone**；它仅用于验证工程可编译，或交给后续签名工具/Apple 证书签名。正式分发仍应以 macOS + Xcode 的签名流程为准。
+
 ## 4. 更新机制
 
 服务端版本中心已支持 `ios` 平台：
