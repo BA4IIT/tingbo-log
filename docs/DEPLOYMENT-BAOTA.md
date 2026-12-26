@@ -326,3 +326,11 @@ sudo -u www /usr/bin/node --env-file=/www/wwwroot/tingbo.env \
 - **Android 无法连接 HTTP 地址**：Android 端已允许 HTTP 连接以兼容自建服务器，但强烈建议使用 HTTPS；若使用 HTTP 请确认服务端没有被浏览器/网络策略拦截（登录页会显示明文传输警告）。
 - **管理员忘记密码**：使用上面的 `reset-admin.js`；该脚本会重置管理员并为所有管理员会话失效。
 - **`node:sqlite` 报错/找不到**：确认 Node.js 版本 ≥ 22.13；宝塔 Node 管理器安装 24 LTS 最稳妥。
+- **构建报 `Cannot find module @rollup/rollup-linux-x64-gnu`（或缺少 `@esbuild/linux-x64`）**：这是 npm 可选依赖的已知问题，常见于 Windows 生成的 package-lock 未包含 Linux 原生包。主分支的 `package-lock.json` 已补齐各平台可选依赖；如果使用旧源码包，可在项目根目录执行：
+  ```bash
+  npm install --no-save --package-lock=false \
+    @rollup/rollup-linux-x64-gnu@$(node -p "require('./node_modules/rollup/package.json').version") \
+    @esbuild/linux-x64@$(node -p "require('./node_modules/esbuild/package.json').version")
+  ```
+  然后重新构建客户端。若仍失败，删除旧的 `node_modules` 和 `package-lock.json` 后执行 `npm install`，再构建。
+- **npm 警告 `Unknown global config "--init.module"`**：这是 npm 全局配置中的无效项，与本项目无关，一般不影响构建；可在 `~/.npmrc` 或 `npm config list -l` 中检查并删除。
