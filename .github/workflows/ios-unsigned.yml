@@ -10,7 +10,8 @@ permissions:
 
 jobs:
   build-ios:
-    runs-on: macos-latest
+    # 固定 macOS 15（arm64），避免 macos-latest 指向较新镜像时出现长时间排队。
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - name: Checkout
