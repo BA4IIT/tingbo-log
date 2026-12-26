@@ -28,13 +28,17 @@
 cd /www/wwwroot
 git clone https://github.com/BA4IIT/tingbo-log.git
 cd tingbo-log
+# 服务端不需要 Electron / Android 的二进制，跳过 Electron 下载可节省 ~100 MB
+export ELECTRON_SKIP_BINARY_DOWNLOAD=1
 npm ci
 npm run build
 ```
 
 如果网络无法访问 GitHub，可在本地构建后打包上传，或使用你自己镜像的仓库地址。
 
-> `npm ci` 会安装全部 workspace 依赖并执行构建所需的工具链。服务端生产运行只依赖 `express`、`multer`、`ws` 与 `@tingbo/core`，构建完成后可执行 `npm prune --omit=dev` 减少体积；但再次升级重新构建前需要重新 `npm ci`。
+> `npm ci` 会安装全部 workspace 依赖并执行构建所需的工具链。**构建时不要设置 `NODE_ENV=production`，也不要加 `--omit=dev`**，否则 Vite/TypeScript 等构建依赖会被跳过。`npm ci` 只安装依赖，不会启动桌面/移动端构建或下载 Android SDK。
+>
+> 服务端生产运行只依赖 `express`、`multer`、`ws` 与 `@tingbo/core`。构建完成后可执行 `npm prune --omit=dev` 减少体积；但再次升级重新构建前需要重新 `npm ci`。如果 npm 11 拦截了安装脚本，请按其提示执行 `npm install-scripts approve`（通常需要放行 esbuild；Electron 下载已在前面跳过）。
 
 构建产物包括：
 
@@ -224,6 +228,8 @@ location ^~ /ws {
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_read_timeout 3600s;
     proxy_send_timeout 3600s;
+    # 客户端 WebSocket 用 ?token= 传递登录令牌，关闭该路径访问日志避免令牌写入日志
+    access_log off;
 }
 
 location / {
@@ -240,7 +246,7 @@ location / {
 }
 ```
 
-如果宝塔面板自动生成了站点伪静态/SSL 相关 `location` 片段，保持不冲突即可。保存后执行 Nginx 重载。
+**重要**：宝塔新建纯静态站点时通常会生成 `location ~ .*\.(js|css|png|jpg...)$` 之类的本地静态缓存规则，以及 `root` / PHP 配置。这些规则会抢在 `location /` 前匹配 `/app/assets/...` 并把请求交给本地文件，导致页面 404 或仍显示旧文件。请**删除这些静态缓存、PHP 与默认根目录规则**（保留 `#SSL-START` 到 `#SSL-END`、`/.well-known` 证书验证等面板自动生成的片段），只留下上面的 `/ws` 与 `/` 代理规则。然后保存并重载 Nginx。
 
 ### SSL
 
@@ -282,16 +288,34 @@ systemctl start tingbo-log
 
 ### 升级
 
+先停服务并备份 `TB_DATA_DIR`，再更新代码并构建：
+
 ```bash
+# 以 systemd 为例
+systemctl stop tingbo-log
+tar czf /www/backup/tingbo-data-$(date +%F-%H%M).tar.gz -C /www/wwwroot tingbo-data
+
 cd /www/wwwroot/tingbo-log
 git pull --ff-only
-npm ci
+ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci
 npm run build
-npm prune --omit=dev
-# 重启服务（PM2: pm2 restart tingbo-log；systemd: systemctl restart tingbo-log）
+# 如之前执行过 npm prune --omit=dev，构建前需要先 npm ci（开发依赖）
+# 可选：npm prune --omit=dev
+systemctl start tingbo-log
 ```
 
-升级服务端不会影响客户端本地日志与云端实例（Wavelog/Cloudlog）中的数据。建议升级前备份 `TB_DATA_DIR`。
+升级服务端不会影响客户端本地日志与云端实例（Wavelog/Cloudlog）中的数据。建议升级前备份 `TB_DATA_DIR`；如果构建后出现接口异常，可回退到上一提交并恢复数据目录。
+
+### 首次管理员重置（忘记密码时）
+
+```bash
+cd /www/wwwroot/tingbo-log
+# 请用与服务相同的 Node 路径和运行用户
+sudo -u www /usr/bin/node --env-file=/www/wwwroot/tingbo.env \
+  apps/server/dist/cli/reset-admin.js
+```
+
+该命令会生成新的随机管理员账号/密码并写入 `<TB_DATA_DIR>/INITIAL_ADMIN.txt`，同时让现有管理员会话全部失效。
 
 ### 常见问题
 
