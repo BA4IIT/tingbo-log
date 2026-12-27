@@ -104,6 +104,10 @@ TB_MAX_UPLOAD_BYTES=524288000
 | `TB_ADMIN_USER` | 自动生成 | **仅首次初始化**时生效的管理后台用户名 |
 | `TB_ADMIN_PASSWORD` | 自动生成 | **仅首次初始化**时生效的管理后台初始密码 |
 
+> `TB_PUBLIC_URL` 必须与实际访问协议和端口一致：例如仅通过 `http://服务器IP:8080` 提供页面时，应写 `http://服务器IP:8080`，不要写 `https://`，否则版本下载链接等会生成错误地址。需要 HTTPS 时请先在 Nginx 配置证书，再把这里改为 HTTPS。
+>
+> 升级代码后如果文件权限被压缩包覆盖（例如服务以 `www` 运行但出现 `Cannot read package config ... permission denied`），执行 `chmod -R a+rX /www/wwwroot/tingbo-log`，再重启服务。
+
 `.env` 文件不会被服务端自动读取；请通过 PM2 的 `--node-args="--env-file=..."`、systemd `EnvironmentFile=`，或在 shell 中导出变量后启动。下文给出两种启动方式。
 
 ---
