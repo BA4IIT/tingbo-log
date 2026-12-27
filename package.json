@@ -29,9 +29,9 @@
     "dev:server": "npm run dev -w @tingbo/server",
     "start": "npm run start -w @tingbo/server",
     "desktop:build": "npm run build:client && npm run build -w @tingbo/desktop",
-    "android:sync": "npm run build:client && npm run sync -w @tingbo/mobile",
+    "android:sync": "npm run build:core && npm run build:client && npm run sync -w @tingbo/mobile",
     "android:build": "npm run android:sync && npm run build -w @tingbo/mobile",
-    "ios:sync": "npm run build:client && npm run sync:ios -w @tingbo/mobile",
+    "ios:sync": "npm run build:core && npm run build:client && npm run sync:ios -w @tingbo/mobile",
     "ios:open": "npm run open:ios -w @tingbo/mobile"
   },
   "allowScripts": {
