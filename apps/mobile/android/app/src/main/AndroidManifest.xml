@@ -41,5 +41,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Capacitor's WebChromeClient requests both permissions for WebView getUserMedia;
+         without MODIFY_AUDIO_SETTINGS the whole audio-capture permission request is denied. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 </manifest>

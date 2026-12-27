@@ -14,7 +14,7 @@ const APP_REPO_URL = 'https://github.com/BA4IIT/tingbo-log';
 export function SettingsPage() {
   const auth = useAuth();
   const { session, api } = auth;
-  const { data, setProfile, setPreference } = useWorkspace();
+  const { data, setProfile, setPreference, serverSync, syncNow } = useWorkspace();
   const [myCall, setMyCall] = useState(data.profile.callsign || '');
   const [myGrid, setMyGrid] = useState(data.profile.grid || '');
   const [myName, setMyName] = useState(data.profile.name || '');
@@ -131,7 +131,7 @@ export function SettingsPage() {
               <div className="field"><label htmlFor="set-qth">QTH（所在地）</label><input id="set-qth" className="input" placeholder="例如 Beijing" value={myQth} onChange={(e) => setMyQth(e.target.value)} /></div>
             </div>
             {profileError && <div className="form-error">{profileError}</div>}
-            <div className="btn-row"><button className="btn primary" onClick={saveProfile}><Save size={14} />保存站台设置</button><span className="faint small">本站呼号与网格只保存在本设备，不会修改管理员账户资料。</span></div>
+            <div className="btn-row"><button className="btn primary" onClick={saveProfile}><Save size={14} />保存站台设置</button><span className="faint small">本站呼号与网格会保存到本机并同步到服务器，不会修改管理员账户资料。</span></div>
             <div className="form-hint-box"><MapPin size={13} style={{ verticalAlign: -2, marginRight: 4 }} />FT8/FT4 使用 4 位网格（如 PM95）；完整 6 位网格可用于 VUCC 与 QSL 信息。呼号与网格是 FT8/FT4 发射的必要条件。</div>
           </div>
 
@@ -151,6 +151,26 @@ export function SettingsPage() {
         </div>
 
         <div className="stack">
+          <div className="card settings-card">
+            <div className="card-title">
+              <h3><Server size={16} />日志服务器存储</h3>
+              <span className={`pill ${serverSync.status === 'error' ? 'red' : serverSync.status === 'syncing' ? 'amber' : serverSync.status === 'synced' ? 'green' : 'neutral'}`}>
+                {serverSync.status === 'syncing' ? '同步中' : serverSync.status === 'error' ? '同步异常' : serverSync.status === 'synced' ? '已同步' : '待同步'}
+              </span>
+            </div>
+            <div className="pref-row">
+              <div><strong>本机 + 服务器双存</strong><small>日志同时自动保存在本机和部署的服务器中；离线时继续写本机，恢复网络后自动补传并合并其他设备的修改。</small></div>
+              <button className="btn primary" onClick={() => void syncNow()} disabled={serverSync.status === 'syncing'}><RefreshCw size={14} className={serverSync.status === 'syncing' ? 'spin' : ''} />立即同步</button>
+            </div>
+            <div className="about-meta">
+              <div><span>服务器地址</span><strong style={{ wordBreak: 'break-all' }}>{session.serverUrl}</strong></div>
+              <div><span>最近同步</span><strong>{serverSync.lastSyncedAt ? new Date(serverSync.lastSyncedAt).toLocaleString('zh-CN', { hour12: false }) : '尚未同步'}</strong></div>
+              <div><span>服务器版本</span><strong>{serverSync.revision ? `#${serverSync.revision}` : '—'}</strong></div>
+            </div>
+            {serverSync.error && <div className="form-error" style={{ marginTop: 10 }}>{serverSync.error}</div>}
+            <div className="form-hint-box">QSO、日志本、站台资料、偏好与奖项标记会同步到当前账户的服务器存储。Wavelog / Cloudlog 的 API Key 只保存在本机，不会上传。服务器日志位于部署的 SQLite 数据库中。</div>
+          </div>
+
           <div className="card settings-card">
             <div className="card-title"><h3><ShieldCheck size={16} />奖项与数字模式</h3></div>
             <div className="pref-row">
@@ -207,7 +227,7 @@ export function SettingsPage() {
           <div className="card settings-card about-card">
             <div className="card-title"><h3><Globe size={16} />关于听波日志</h3><span className="pill green">v{APP_VERSION}</span></div>
             <div className="about-brand"><div className="logo-tile"><ShieldCheck size={22} color="#04202a" /></div><div><strong>听波日志 · TingboLog</strong><span className="faint small">业余无线电通联日志 · Android / iOS / Windows / macOS / Linux / Web</span></div></div>
-            <p className="about-desc">为业余无线电爱好者设计的本地优先日志软件：QSO 录入与编辑、ADIF 3.1.4 完整字段保真、日志检索与“曾通联”提示、纸质卡片与电子 QSL 管理、DXCC / WAS / WAZ / WPX / VUCC / IOTA 奖项追踪，以及内置的 FT8/FT4、CW 与 SSTV 工具。</p>
+            <p className="about-desc">为业余无线电爱好者设计的本地优先、支持服务器双存的日志软件：QSO 录入与编辑、ADIF 3.1.4 完整字段保真、日志检索与“曾通联”提示、纸质卡片与电子 QSL 管理、DXCC / WAS / WAZ / WPX / VUCC / IOTA 奖项追踪，以及内置的 FT8/FT4、CW 与 SSTV 工具。</p>
             <div className="about-links">
               <button className="btn" onClick={() => void openExternalUrl(APP_REPO_URL)}><ExternalLink size={14} />GitHub 仓库</button>
               <button className="btn" onClick={() => void openExternalUrl(`${APP_REPO_URL}/blob/main/LICENSE`)}><ShieldCheck size={14} />开源许可证</button>
@@ -215,7 +235,7 @@ export function SettingsPage() {
             </div>
             <div className="about-meta">
               <div><span>开源许可证</span><strong>GNU GPL-3.0-or-later</strong></div>
-              <div><span>数据存储</span><strong>本地优先（按账户隔离）</strong></div>
+              <div><span>数据存储</span><strong>本机 + 服务器双存（按账户隔离）</strong></div>
               <div><span>服务端</span><strong>{session.serverUrl}</strong></div>
               <div><span>构建版本</span><strong className="mono">{APP_VERSION}</strong></div>
             </div>

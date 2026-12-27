@@ -18,6 +18,7 @@ import { createUserRouter } from './routes/user.js';
 import { createAdminRouter } from './routes/admin.js';
 import { createVersionsRouter } from './routes/versions.js';
 import { createIntegrationsRouter } from './routes/integrations.js';
+import { createWorkspaceRouter } from './routes/workspace.js';
 import { getPublishedVersions, pickLatest, PLATFORM_LABELS, PLATFORMS, resolveDownloadUrl } from './version-utils.js';
 
 export interface CreatedApp {
@@ -74,7 +75,7 @@ h1{font-size:clamp(34px,6vw,62px);line-height:1.12;margin:46px 0 14px;letter-spa
 <body><div class="wrap">
   <div class="brand"><div class="logo"><svg width="27" height="27" viewBox="0 0 48 48" fill="none"><path d="M8 27c4-9 9-9 13 0s9 9 13 0 8-8 10-3" stroke="#04202a" stroke-width="4" stroke-linecap="round"/><circle cx="9" cy="14" r="3" fill="#04202a"/><path d="M17 12c2-4 5-6 9-6" stroke="#04202a" stroke-width="3" stroke-linecap="round"/></svg></div>${APP_NAME} · TINGBOLOG</div>
   <h1>把每一次<span>电波相遇</span>，认真记下来。</h1>
-  <p class="lead">${APP_NAME} 是一套为业余无线电爱好者设计的跨平台通联日志：QSO 录入与 ADIF 交换、曾通联提示、QSL 与六大奖项追踪，并内置 FT8/FT4、CW 与 SSTV 工具。Android、iOS 与桌面端数据本地优先，登录后可与好友交流。</p>
+  <p class="lead">${APP_NAME} 是一套为业余无线电爱好者设计的跨平台通联日志：QSO 录入与 ADIF 交换、曾通联提示、QSL 与六大奖项追踪，并内置 FT8/FT4、CW 与 SSTV 工具。Android、iOS 与桌面端数据本机优先并同步到服务器，离线可用，登录后还可与好友交流。</p>
   <div class="pills"><span class="pill">Android / iOS / Windows / macOS / Linux / Web</span><span class="pill">ADIF 3.1.4 完整字段保真</span><span class="pill">DXCC · WAS · WAZ · WPX · VUCC · IOTA</span><span class="pill">LoTW · eQSL · QRZ · Club Log</span><span class="pill">邀请制账户 · 登录后使用</span></div>
   <h2 class="section-title">下载最新版本</h2>
   <div class="grid">${cards}</div>
@@ -152,6 +153,7 @@ export function createApp(options: AppOptions = {}): CreatedApp {
   app.use('/api', createUserRouter(ctx));
   app.use('/api', createAdminRouter(ctx));
   app.use('/api', createVersionsRouter(ctx));
+  app.use('/api', createWorkspaceRouter(ctx));
   app.use('/api', createIntegrationsRouter(ctx));
   app.use('/api', (req, res) => {
     res.status(404).json({ error: 'not_found', message: '接口不存在' });

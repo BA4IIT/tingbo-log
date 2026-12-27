@@ -47,7 +47,7 @@ function BootSplash({ label = '正在启动听波日志…' }: { label?: string 
 function AppShell() {
   const auth = useAuth();
   const { session } = auth;
-  const { data, saving, storageError } = useWorkspace();
+  const { data, saving, storageError, serverSync, syncNow } = useWorkspace();
   const now = useNow(1000);
   const [page, setPage] = useState<PageKey>('dashboard');
   const [logQuery, setLogQuery] = useState('');
@@ -150,7 +150,17 @@ function AppShell() {
           </button>
           <div className="side-status-row">
             <span className={`side-status ${offline ? 'offline' : 'online'}`}>{offline ? <WifiOff size={12} /> : <Wifi size={12} />}{offline ? '离线可用' : '在线'}</span>
-            <span className={`side-save ${saving ? 'saving' : ''}`}>{saving ? '正在保存…' : storageError ? '保存失败' : '已保存到本机'}</span>
+            <span
+              className={`side-save ${saving || serverSync.status === 'syncing' ? 'saving' : ''} ${serverSync.status === 'error' ? 'error' : ''}`}
+              title={serverSync.status === 'error' ? serverSync.error : undefined}
+            >
+              {saving ? '正在保存本机…'
+                : storageError ? '本机保存失败'
+                  : serverSync.status === 'syncing' ? '正在同步服务器…'
+                    : serverSync.status === 'error' ? '本机已存 · 服务器未同步'
+                      : serverSync.status === 'synced' ? '本机 + 服务器已同步'
+                        : '已保存到本机'}
+            </span>
             <button className="icon-btn sm" title="退出登录" onClick={() => void auth.signOut()}><LogOut size={14} /></button>
           </div>
         </div>
@@ -168,6 +178,13 @@ function AppShell() {
         )}
         {session?.announcement && <div className="app-banner info"><Info size={16} /><div className="banner-text"><strong>公告</strong><span>{session.announcement}</span></div></div>}
         {storageError && <div className="app-banner red"><AlertTriangle size={16} /><span>本地保存出现问题：{storageError}。请导出备份并检查浏览器/设备存储空间。</span></div>}
+        {serverSync.status === 'error' && (
+          <div className="app-banner red">
+            <AlertTriangle size={16} />
+            <span>服务器日志同步未完成：{serverSync.error}</span>
+            <button className="btn sm" onClick={() => void syncNow()}><RefreshCw size={13} />立即重试</button>
+          </div>
+        )}
         <div className="page-container" key={page}>{renderPage()}</div>
       </main>
 
@@ -180,7 +197,7 @@ function AppShell() {
 
 function WorkspaceGate() {
   const { loaded } = useWorkspace();
-  if (!loaded) return <BootSplash label="正在读取本地日志…" />;
+  if (!loaded) return <BootSplash label="正在读取日志…" />;
   return <AppShell />;
 }
 

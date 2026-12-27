@@ -109,10 +109,10 @@ export function LoginPage() {
         <div className="login-brand"><div className="logo-tile"><BrandMark size={26} /></div><div><strong>听波日志</strong><small>TINGBOLOG · AMATEUR RADIO LOG</small></div></div>
         <div className="login-hero">
           <h1>把每一次<span>电波相遇</span>，<br />认真记下来。</h1>
-          <p>QSO 录入与检索、ADIF 交换、曾通联提示、QSL 确认与六大奖项追踪；内置 FT8/FT4、CW 与 SSTV 工具。数据保存在你的设备上，登录后可与好友交流。</p>
+          <p>QSO 录入与检索、ADIF 交换、曾通联提示、QSL 确认与六大奖项追踪；内置 FT8/FT4、CW 与 SSTV 工具。日志同时保存在本机与服务器，登录后可与好友交流。</p>
         </div>
         <div className="login-points">
-          <div><Radio size={16} /><span><b>本地优先</b> · 日志保存在设备本地，无网络时也能继续使用已登录的账户</span></div>
+          <div><Radio size={16} /><span><b>双存储</b> · 日志同时保存到本机和服务器，无网络时也能继续使用已登录的账户</span></div>
           <div><ShieldCheck size={16} /><span><b>邀请制</b> · 账户由管理员在后台创建，不开放公开注册</span></div>
           <div><Wifi size={16} /><span><b>跨平台</b> · Android、iOS、Windows、macOS、Linux 与网页版</span></div>
         </div>

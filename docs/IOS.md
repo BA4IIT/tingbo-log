@@ -19,7 +19,7 @@ apps/mobile/ios/
 
 ## 1. 环境要求
 
-- macOS + Xcode（建议 Xcode 16 或更高版本；最低部署版本 iOS 14.0）
+- macOS + Xcode（建议 Xcode 16 或更高版本；最低部署版本 iOS 15.0，以保证 WKWebView 的麦克风采集与权限处理）
 - CocoaPods（`brew install cocoapods` 或使用 Bundler）
 - Node.js ≥ 22.13（推荐 Node 24 LTS）
 - 真机安装需要 Apple ID（免费个人团队 7 天签名）；TestFlight / App Store 需要 Apple Developer Program 账号
@@ -91,7 +91,7 @@ npx cap run ios
 
 ## 5. 权限与网络
 
-`Info.plist` 已配置：
+`Info.plist` 已配置，最低系统版本为 iOS 15.0（保证 WKWebView 的媒体采集权限回调可用）：
 
 | 权限 | 用途 |
 | --- | --- |
@@ -99,6 +99,10 @@ npx cap run ios
 | 相机 | SSTV 图片选择/拍摄（系统文件选择器） |
 | 照片 | SSTV 和导入图片 |
 | 本地网络 | 连接局域网内自建的听波日志服务器 |
+
+麦克风说明：Capacitor 的 `WebViewDelegationHandler` 会在 iOS 15+ 的 `WKUIDelegate.requestMediaCapturePermissionFor` 中授予 WKWebView 媒体采集权限，iOS 再使用 `NSMicrophoneUsageDescription` 弹出系统麦克风授权。首次在 FT8/FT4、CW 或 SSTV 页面点击接收时允许即可；拒绝后到“设置 → 隐私与安全性 → 麦克风”中重新开启。无法编译验证此流程，必须在 Mac/真机上验收。
+
+日志服务器双存（本机 IndexedDB + 服务器 `/api/workspace`）与 iOS 原生工程无关，使用同一套 React 客户端；登录后会自动启用，无需额外原生配置。Wavelog/Cloudlog API Key 不会上传服务器。
 
 网络配置：
 

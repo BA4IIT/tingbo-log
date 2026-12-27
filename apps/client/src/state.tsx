@@ -1,11 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  createDefaultLogbook, createEmptyWorkspaceData, isoNow, newId, type Logbook, type Qso, type StationProfile,
-  type UserPublic, type WorkspaceData,
+  createDefaultLogbook, createEmptyWorkspaceData, isoNow, mergeWorkspaceDataForSync, newId, workspaceForServer,
+  workspaceSyncContentEquals, type Logbook, type Qso, type StationProfile, type UserPublic, type WorkspaceData,
 } from '@tingbo/core';
 import {
-  ApiClient, ApiError, DEFAULT_FEATURE_FLAGS, DEFAULT_SERVER_URL, loginRequest, logoutRequest,
-  normalizeServerUrl, type LoginResponse,
+  ApiClient, ApiError, DEFAULT_FEATURE_FLAGS, DEFAULT_SERVER_URL, errorText, loginRequest, logoutRequest,
+  normalizeServerUrl, type LoginResponse, type ServerWorkspace,
 } from './api';
 import { defaultServerUrl as platformDefaultServerUrl } from './platform';
 import { getJson, removeKey, setJson } from './storage';
@@ -189,11 +189,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 /* Workspace                                                           */
 /* ------------------------------------------------------------------ */
 
+export type ServerSyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
+
+export interface ServerSyncState {
+  status: ServerSyncStatus;
+  error: string;
+  lastSyncedAt: string;
+  revision: number | null;
+}
+
+const IDLE_SERVER_SYNC: ServerSyncState = { status: 'idle', error: '', lastSyncedAt: '', revision: null };
+
+interface WorkspaceCheckpoint {
+  revision: number;
+  syncedAt: string;
+  base: WorkspaceData;
+}
+
 interface WorkspaceContextValue {
   data: WorkspaceData;
   loaded: boolean;
   saving: boolean;
   storageError: string;
+  serverSync: ServerSyncState;
+  syncNow: () => Promise<void>;
   update: (updater: (prev: WorkspaceData) => WorkspaceData) => void;
   replaceData: (next: WorkspaceData) => void;
   addQso: (qso: Qso) => Qso;
@@ -216,6 +235,25 @@ export function useWorkspace(): WorkspaceContextValue {
 
 function workspaceStorageKey(session: Session): string {
   return `workspace.v1:${encodeURIComponent(session.serverUrl)}:${session.user.id}`;
+}
+
+function workspaceSyncStorageKey(session: Session): string {
+  return `workspace.sync.v1:${encodeURIComponent(session.serverUrl)}:${session.user.id}`;
+}
+
+function looksLikeEmptyWorkspace(data: WorkspaceData, session: Session): boolean {
+  if (data.qsos.length) return false;
+  if (Object.keys(data.awardApplications || {}).length) return false;
+  if (Object.keys(data.cloudSync || {}).length) return false;
+  if (Object.keys(data.preferences || {}).length) return false;
+  if (data.logbooks.length !== 1) return false;
+  const logbook = data.logbooks[0];
+  if (logbook.name !== '主日志' || logbook.description) return false;
+  const profile = data.profile;
+  if ([profile.grid, profile.qth, profile.cqZone, profile.ituZone, profile.dxcc, profile.state, profile.iota].some((v) => v !== undefined && v !== '')) return false;
+  if (profile.callsign && profile.callsign !== (session.user.callsign || '')) return false;
+  if (profile.name && profile.name !== (session.user.displayName || session.user.username || '')) return false;
+  return true;
 }
 
 function hydrateWorkspace(raw: any, session: Session): WorkspaceData {
@@ -243,24 +281,319 @@ function hydrateWorkspace(raw: any, session: Session): WorkspaceData {
 }
 
 export function WorkspaceProvider({ session, children }: { session: Session; children: ReactNode }) {
+  const auth = useAuth();
   const storageKey = useMemo(() => workspaceStorageKey(session), [session.serverUrl, session.user.id]);
+  const syncStorageKey = useMemo(() => workspaceSyncStorageKey(session), [session.serverUrl, session.user.id]);
   const [data, setData] = useState<WorkspaceData>(() => createEmptyWorkspaceData({ callsign: session.user.callsign || '', name: session.user.displayName || '' }));
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [storageError, setStorageError] = useState('');
+  const [serverSync, setServerSync] = useState<ServerSyncState>(IDLE_SERVER_SYNC);
   const loadedKeyRef = useRef('');
   const dataRef = useRef(data);
   dataRef.current = data;
+  const loadedRef = useRef(loaded);
+  loadedRef.current = loaded;
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const activeKeyRef = useRef(storageKey);
+  activeKeyRef.current = storageKey;
+  const syncKeyRef = useRef(syncStorageKey);
+  syncKeyRef.current = syncStorageKey;
+  const apiRef = useRef<ApiClient | null>(auth.api);
+  apiRef.current = auth.api;
+  const onlineRef = useRef(auth.online);
+  onlineRef.current = auth.online;
+  const checkpointRef = useRef<WorkspaceCheckpoint | null>(null);
+  const syncReadyRef = useRef(false);
+  const syncOnceRef = useRef<(pullRequested: boolean) => Promise<void>>(async () => {});
+  const runningRef = useRef<Promise<void> | null>(null);
+  const queuedRef = useRef(false);
+  const queuedPullRef = useRef(false);
+
+  function hydrateServerWorkspace(serverWorkspace: ServerWorkspace, localSource: WorkspaceData): WorkspaceData {
+    const serverRaw = { ...(serverWorkspace.data as any), cloud: undefined };
+    const hydrated = hydrateWorkspace(serverRaw, sessionRef.current);
+    return localSource.cloud ? { ...hydrated, cloud: localSource.cloud } : hydrated;
+  }
+
+  function applyLocalData(next: WorkspaceData, key: string): void {
+    if (activeKeyRef.current !== key) return;
+    dataRef.current = next;
+    setData(next);
+  }
+
+  async function storeCheckpoint(checkpoint: WorkspaceCheckpoint, key: string): Promise<void> {
+    if (activeKeyRef.current !== key) return;
+    checkpointRef.current = checkpoint;
+    try {
+      await setJson(syncKeyRef.current, checkpoint);
+    } catch (err) {
+      console.warn('[tingbo] 无法保存日志同步位置', err);
+    }
+  }
+
+  function markSynced(serverWorkspace: ServerWorkspace, key: string): void {
+    if (activeKeyRef.current !== key) return;
+    setServerSync({
+      status: 'synced',
+      error: '',
+      lastSyncedAt: serverWorkspace.syncedAt,
+      revision: serverWorkspace.revision,
+    });
+  }
+
+  function markSyncing(key: string): void {
+    if (activeKeyRef.current !== key) return;
+    setServerSync((prev) => ({ ...prev, status: 'syncing', error: '' }));
+  }
+
+  function markReady(key: string): void {
+    if (activeKeyRef.current === key) syncReadyRef.current = true;
+  }
+
+  async function acceptSaved(serverWorkspace: ServerWorkspace, key: string): Promise<void> {
+    if (activeKeyRef.current !== key) return;
+    const savedData = hydrateWorkspace({ ...(serverWorkspace.data as any), cloud: undefined }, sessionRef.current);
+    const base = workspaceForServer(savedData);
+    await storeCheckpoint({ revision: serverWorkspace.revision, syncedAt: serverWorkspace.syncedAt, base }, key);
+    if (activeKeyRef.current !== key) return;
+    markSynced(serverWorkspace, key);
+    if (!workspaceSyncContentEquals(dataRef.current, base)) {
+      // Local edits arrived while the upload was in flight; let the runner schedule one more round.
+      queuedRef.current = true;
+    }
+  }
+
+  async function adoptServer(
+    serverData: WorkspaceData,
+    serverWorkspace: ServerWorkspace,
+    key: string,
+  ): Promise<void> {
+    if (activeKeyRef.current !== key) return;
+    dataRef.current = serverData;
+    setData(serverData);
+    await storeCheckpoint({
+      revision: serverWorkspace.revision,
+      syncedAt: serverWorkspace.syncedAt,
+      base: workspaceForServer(serverData),
+    }, key);
+    markSynced(serverWorkspace, key);
+  }
+
+  async function pushSnapshot(
+    initialSnapshot: WorkspaceData,
+    initialBaseRevision: number | null,
+    key: string,
+    api: ApiClient,
+  ): Promise<void> {
+    let snapshot = initialSnapshot;
+    let baseRevision = initialBaseRevision;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const saved = await api.putWorkspace(workspaceForServer(snapshot), baseRevision);
+        if (activeKeyRef.current !== key) return;
+        await acceptSaved(saved, key);
+        return;
+      } catch (err) {
+        if (!(err instanceof ApiError) || err.status !== 409) throw err;
+        // Another device changed the server log while we were uploading. Merge the
+        // latest server copy with our current local copy, then retry with its revision.
+        const latest = await api.getWorkspace();
+        if (activeKeyRef.current !== key) return;
+        if (!latest) {
+          snapshot = dataRef.current;
+          baseRevision = null;
+          continue;
+        }
+        const latestServerData = hydrateServerWorkspace(latest, dataRef.current);
+        const merged = mergeWorkspaceDataForSync(checkpointRef.current?.base ?? null, dataRef.current, latestServerData);
+        if (workspaceSyncContentEquals(merged, latestServerData)) {
+          await adoptServer(latestServerData, latest, key);
+          return;
+        }
+        applyLocalData(merged, key);
+        snapshot = merged;
+        baseRevision = latest.revision;
+      }
+    }
+    throw new ApiError('服务器日志多次发生冲突，请稍后重试', 409, 'workspace_conflict');
+  }
+
+  function markSyncError(err: unknown, key: string): void {
+    if (activeKeyRef.current !== key) return;
+    let message = errorText(err);
+    if (!navigator.onLine) message = '当前离线，日志已保存在本机，联网后会自动同步';
+    else if (err instanceof ApiError) {
+      if (err.status === 401) message = '登录状态已失效，请重新登录后再同步';
+      else if (err.status === 404) message = '当前服务器不支持日志同步，请更新服务端版本';
+      else if (err.status === 409) message = '服务器日志发生冲突，稍后会自动重试';
+      else if (err.code === 'network_error' || err.code === 'timeout') message = '无法连接服务器，日志已保存在本机，联网后会自动同步';
+      else if (err.status === 413) message = '日志数据体积超过服务器限制，请先导出备份并清理设备上的历史数据';
+    }
+    setServerSync((prev) => ({ ...prev, status: 'error', error: message }));
+  }
+
+  async function syncOnce(pullRequested: boolean): Promise<void> {
+    const key = storageKey;
+    const api = apiRef.current;
+    if (!api || !loadedRef.current || loadedKeyRef.current !== key) return;
+    if (!onlineRef.current) {
+      if (activeKeyRef.current === key) {
+        setServerSync((prev) => ({ ...prev, status: 'error', error: '当前离线，日志已保存在本机，联网后会自动同步' }));
+      }
+      return;
+    }
+
+    try {
+      if (!syncReadyRef.current || !checkpointRef.current) {
+        markSyncing(key);
+        const server = await api.getWorkspace();
+        if (activeKeyRef.current !== key) return;
+        if (!server) {
+          // No server copy yet: create it from the local log (first run for this account).
+          await pushSnapshot(dataRef.current, null, key, api);
+          markReady(key);
+          return;
+        }
+
+        const local = dataRef.current;
+        const serverData = hydrateServerWorkspace(server, local);
+        const checkpoint = checkpointRef.current;
+
+        if (checkpoint && server.revision === checkpoint.revision) {
+          if (workspaceSyncContentEquals(local, checkpoint.base)) {
+            markReady(key);
+            markSynced(server, key);
+          } else {
+            await pushSnapshot(local, checkpoint.revision, key, api);
+            markReady(key);
+          }
+          return;
+        }
+
+        if (checkpoint && workspaceSyncContentEquals(local, checkpoint.base)) {
+          await adoptServer(serverData, server, key);
+          markReady(key);
+          return;
+        }
+
+        if (!checkpoint && looksLikeEmptyWorkspace(local, sessionRef.current)) {
+          await adoptServer(serverData, server, key);
+          markReady(key);
+          return;
+        }
+
+        const merged = mergeWorkspaceDataForSync(checkpoint?.base ?? null, local, serverData);
+        if (workspaceSyncContentEquals(merged, serverData)) {
+          await adoptServer(serverData, server, key);
+          markReady(key);
+          return;
+        }
+        applyLocalData(merged, key);
+        await pushSnapshot(merged, server.revision, key, api);
+        markReady(key);
+        return;
+      }
+
+      const checkpoint = checkpointRef.current;
+      const local = dataRef.current;
+      const dirty = !workspaceSyncContentEquals(local, checkpoint.base);
+
+      if (pullRequested) {
+        markSyncing(key);
+        const server = await api.getWorkspace();
+        if (activeKeyRef.current !== key) return;
+        // Re-read local state after the request: edits may have been made while
+        // the (potentially large) workspace was downloading.
+        const currentLocal = dataRef.current;
+        const currentDirty = !workspaceSyncContentEquals(currentLocal, checkpoint.base);
+        if (!server) {
+          // The server row disappeared (e.g. DB restore); recreate it from local.
+          await pushSnapshot(currentLocal, null, key, api);
+          return;
+        }
+        const serverData = hydrateServerWorkspace(server, currentLocal);
+        if (server.revision === checkpoint.revision) {
+          if (currentDirty) await pushSnapshot(currentLocal, checkpoint.revision, key, api);
+          else markSynced(server, key);
+          return;
+        }
+        if (!currentDirty) {
+          await adoptServer(serverData, server, key);
+          return;
+        }
+        const merged = mergeWorkspaceDataForSync(checkpoint.base, currentLocal, serverData);
+        if (workspaceSyncContentEquals(merged, serverData)) {
+          await adoptServer(serverData, server, key);
+          return;
+        }
+        applyLocalData(merged, key);
+        await pushSnapshot(merged, server.revision, key, api);
+        return;
+      }
+
+      if (dirty) {
+        markSyncing(key);
+        await pushSnapshot(local, checkpoint.revision, key, api);
+      }
+    } catch (err) {
+      markSyncError(err, key);
+    }
+  }
+  syncOnceRef.current = syncOnce;
+
+  const scheduleSync = useCallback((pull = false): Promise<void> => {
+    if (pull) queuedPullRef.current = true;
+    queuedRef.current = true;
+    if (runningRef.current) return runningRef.current;
+    const run = (async () => {
+      try {
+        while (queuedRef.current) {
+          queuedRef.current = false;
+          const wantPull = queuedPullRef.current;
+          queuedPullRef.current = false;
+          await syncOnceRef.current(wantPull);
+        }
+      } finally {
+        runningRef.current = null;
+        if (queuedRef.current || queuedPullRef.current) {
+          void scheduleSync(queuedPullRef.current);
+        }
+      }
+    })();
+    runningRef.current = run;
+    return run;
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     loadedKeyRef.current = '';
     setLoaded(false);
     setStorageError('');
+    syncReadyRef.current = false;
+    checkpointRef.current = null;
+    setServerSync(IDLE_SERVER_SYNC);
     void (async () => {
-      const raw = await getJson<any>(storageKey, null).catch(() => null);
+      const [raw, syncRaw] = await Promise.all([
+        getJson<any>(storageKey, null).catch(() => null),
+        getJson<any>(syncStorageKey, null).catch(() => null),
+      ]);
       if (cancelled) return;
       const hydrated = hydrateWorkspace(raw, session);
+      let checkpoint: WorkspaceCheckpoint | null = null;
+      if (syncRaw && typeof syncRaw === 'object' && Array.isArray(syncRaw.base?.qsos) && Number.isInteger(syncRaw.revision)) {
+        const base = hydrateWorkspace(syncRaw.base, session);
+        checkpoint = {
+          revision: Number(syncRaw.revision),
+          syncedAt: String(syncRaw.syncedAt || ''),
+          base: workspaceForServer(base),
+        };
+      }
+      checkpointRef.current = checkpoint;
+      if (checkpoint) {
+        setServerSync({ status: 'idle', error: '', lastSyncedAt: checkpoint.syncedAt, revision: checkpoint.revision });
+      }
       setData(hydrated);
       dataRef.current = hydrated;
       loadedKeyRef.current = storageKey;
@@ -268,7 +601,7 @@ export function WorkspaceProvider({ session, children }: { session: Session; chi
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storageKey]);
+  }, [storageKey, syncStorageKey]);
 
   useEffect(() => {
     if (!loaded || loadedKeyRef.current !== storageKey) return;
@@ -300,6 +633,40 @@ export function WorkspaceProvider({ session, children }: { session: Session; chi
       document.removeEventListener('visibilitychange', onHide);
     };
   }, [storageKey]);
+
+  // Pull from the server on login/load and whenever connectivity comes back.
+  useEffect(() => {
+    if (!loaded || loadedKeyRef.current !== storageKey) return;
+    if (!auth.api || !auth.online) return;
+    void scheduleSync(true);
+  }, [loaded, storageKey, auth.api, auth.online, scheduleSync]);
+
+  // Push local edits (debounced). Initial reconciliation (if still pending) takes
+  // precedence inside syncOnce, so early edits cannot overwrite a newer server copy.
+  useEffect(() => {
+    if (!loaded || loadedKeyRef.current !== storageKey) return;
+    const timer = window.setTimeout(() => { void scheduleSync(false); }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [data, loaded, storageKey, scheduleSync]);
+
+  // Check for changes from other devices while the app stays open, and pull when
+  // the tab/app becomes visible again.
+  useEffect(() => {
+    if (!loaded || loadedKeyRef.current !== storageKey) return;
+    const poll = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) void scheduleSync(true);
+    };
+    const interval = window.setInterval(poll, 60_000);
+    window.addEventListener('focus', poll);
+    document.addEventListener('visibilitychange', poll);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', poll);
+      document.removeEventListener('visibilitychange', poll);
+    };
+  }, [loaded, storageKey, scheduleSync]);
+
+  const syncNow = useCallback(() => scheduleSync(true), [scheduleSync]);
 
   const update = useCallback((updater: (prev: WorkspaceData) => WorkspaceData) => {
     setData((prev) => {
@@ -382,7 +749,7 @@ export function WorkspaceProvider({ session, children }: { session: Session; chi
   }, []);
 
   const value: WorkspaceContextValue = {
-    data, loaded, saving, storageError, update, replaceData, addQso, updateQso, deleteQso,
+    data, loaded, saving, storageError, serverSync, syncNow, update, replaceData, addQso, updateQso, deleteQso,
     addLogbook, updateLogbook, deleteLogbook, setProfile, setPreference,
   };
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;

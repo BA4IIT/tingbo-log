@@ -1,4 +1,4 @@
-import type { AppVersionInfo, FeatureFlags, UserPublic } from '@tingbo/core';
+import type { AppVersionInfo, FeatureFlags, UserPublic, WorkspaceData } from '@tingbo/core';
 import { DEFAULT_SERVER_URL } from '@tingbo/core';
 
 export class ApiError extends Error {
@@ -34,6 +34,14 @@ export interface LoginResponse {
   features: Record<string, boolean>;
   announcement: string;
   maintenance: boolean;
+}
+
+export interface ServerWorkspace {
+  data: WorkspaceData;
+  revision: number;
+  qsoCount: number;
+  updatedAt: string;
+  syncedAt: string;
 }
 
 async function parseResponse<T>(res: Response, path: string): Promise<T> {
@@ -153,6 +161,17 @@ export class ApiClient {
 
   get me() { return this.get<{ user: UserPublic; features: Record<string, boolean>; announcement: string; maintenance: boolean }>('/api/me'); }
   logout() { return logoutRequest(this.serverUrl, this.token); }
+
+  async getWorkspace(): Promise<ServerWorkspace | null> {
+    const res = await this.get<{ workspace: ServerWorkspace | null }>('/api/workspace', 30_000);
+    return res.workspace ?? null;
+  }
+
+  async putWorkspace(data: WorkspaceData, baseRevision: number | null): Promise<ServerWorkspace> {
+    const res = await this.put<{ workspace: ServerWorkspace }>('/api/workspace', { data, baseRevision }, 60_000);
+    if (!res.workspace) throw new ApiError('服务器未返回保存后的日志数据', 500, 'invalid_response');
+    return res.workspace;
+  }
 }
 
 export function wsUrl(serverUrl: string, token: string): string {

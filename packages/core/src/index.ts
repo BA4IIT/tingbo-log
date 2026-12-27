@@ -15,3 +15,4 @@ export * from './morse.js';
 export * from './ft8.js';
 export * from './sstv.js';
 export * from './cloud.js';
+export * from './workspace-sync.js';

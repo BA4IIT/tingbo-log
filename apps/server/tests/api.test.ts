@@ -491,6 +491,83 @@ describe('release management, features and settings', () => {
   });
 });
 
+describe('server-side workspace log storage', () => {
+  const now = '2026-12-26T00:00:00.000Z';
+  const logbook = { id: 'main', name: '主日志', description: '', createdAt: now, updatedAt: now };
+  const data = {
+    schemaVersion: 1,
+    profile: { callsign: 'BA4IIT', grid: 'PM95' },
+    logbooks: [logbook],
+    qsos: [{ id: 'q1', logbookId: 'main', call: 'W1AW', qsoDate: '2026-12-26', timeOn: '120000', band: '20m', mode: 'FT8', rstSent: '59', rstRcvd: '59', confirmations: {}, extra: {}, createdAt: now, updatedAt: now }],
+    awardApplications: { dxcc: ['a'] },
+    cloud: { kind: 'cloudlog', baseUrl: 'https://log.example', apiKey: 'must-not-be-stored', stationProfileId: '1' },
+    cloudSync: { q1: { status: 'synced', updatedAt: now } },
+    preferences: { theme: 'dark' },
+    updatedAt: now,
+  };
+
+  it('requires login and starts empty', async () => {
+    expect((await http('/api/workspace')).status).toBe(401);
+    expect((await http('/api/workspace', { token: adminToken })).status).toBe(401);
+    const empty = await http('/api/workspace', { token: aliceToken });
+    expect(empty.status).toBe(200);
+    expect(empty.json.workspace).toBeNull();
+  });
+
+  it('stores QSOs on the server, strips local secrets and keeps users isolated', async () => {
+    const saved = await http('/api/workspace', { token: aliceToken, method: 'PUT', body: { data, baseRevision: null } });
+    expect(saved.status).toBe(200);
+    expect(saved.json.workspace).toMatchObject({ revision: 1, qsoCount: 1 });
+    expect(saved.json.workspace.data.qsos).toHaveLength(1);
+    expect(saved.json.workspace.data.cloud).toBeUndefined();
+    expect(saved.text).not.toContain('must-not-be-stored');
+    expect(saved.json.workspace.data.cloudSync.q1.status).toBe('synced');
+
+    const row = created.ctx.db.prepare('SELECT data_json FROM user_workspaces WHERE user_id = ?').get(aliceId) as any;
+    expect(row.data_json).not.toContain('must-not-be-stored');
+
+    const fetched = await http('/api/workspace', { token: aliceToken });
+    expect(fetched.status).toBe(200);
+    expect(fetched.json.workspace.revision).toBe(1);
+    expect(fetched.json.workspace.data.qsos[0].call).toBe('W1AW');
+
+    // Another account has its own empty workspace.
+    const other = await http('/api/workspace', { token: bobToken });
+    expect(other.status).toBe(200);
+    expect(other.json.workspace).toBeNull();
+    const bobData = { ...data, qsos: [{ ...data.qsos[0], id: 'bob-q1', call: 'BG2BOB' }], cloudSync: {} };
+    const bobSave = await http('/api/workspace', { token: bobToken, method: 'PUT', body: { data: bobData, baseRevision: null } });
+    expect(bobSave.status).toBe(200);
+    const aliceStill = await http('/api/workspace', { token: aliceToken });
+    expect(aliceStill.json.workspace.data.qsos[0].call).toBe('W1AW');
+  });
+
+  it('enforces optimistic revisions and validates payloads', async () => {
+    const conflict = await http('/api/workspace', {
+      token: aliceToken,
+      method: 'PUT',
+      body: { data: { ...data, updatedAt: '2026-12-26T01:00:00.000Z' }, baseRevision: 0 },
+    });
+    expect(conflict.status).toBe(409);
+    expect(conflict.json.error).toBe('workspace_conflict');
+
+    const updatedData = { ...data, qsos: [{ ...data.qsos[0], call: 'BG2UPDATED' }], updatedAt: '2026-12-26T02:00:00.000Z' };
+    const updated = await http('/api/workspace', { token: aliceToken, method: 'PUT', body: { data: updatedData, baseRevision: 1 } });
+    expect(updated.status).toBe(200);
+    expect(updated.json.workspace.revision).toBe(2);
+    expect(updated.json.workspace.data.qsos[0].call).toBe('BG2UPDATED');
+    expect(updated.json.workspace.updatedAt).toBe('2026-12-26T02:00:00.000Z');
+
+    const invalid = await http('/api/workspace', {
+      token: aliceToken,
+      method: 'PUT',
+      body: { data: { ...data, qsos: 'not-an-array' }, baseRevision: 2 },
+    });
+    expect(invalid.status).toBe(400);
+    expect(invalid.json.error).toBe('invalid_workspace');
+  });
+});
+
 describe('platform integration configs by API', () => {
   it('stores secrets encrypted, masks them, preserves blank secrets and validates input', async () => {
     const save = await http('/api/integrations/lotw', {

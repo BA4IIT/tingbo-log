@@ -1,6 +1,6 @@
 # 听波日志 · TingboLog
 
-**本地优先的业余无线电通联日志。Android、iOS、Windows、macOS、Linux 与 Web 共用一套数据格式与界面。**
+**本地优先、支持本机与服务器双存储的业余无线电通联日志。Android、iOS、Windows、macOS、Linux 与 Web 共用一套数据格式与界面。**
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3%20or%20later-35d0ba.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/Node-%E2%89%A522.13-35d0ba.svg)](https://nodejs.org/)
@@ -32,6 +32,7 @@
 - **“曾通联”提示**：输入呼号时即时查询本地日志，显示是否通过、通联次数、最近一次时间/波段/模式与各渠道确认情况；新呼号会明确标记为“新呼号”。
 - **日志簿**：多日志簿、颜色区分、每个 QSO 归属、新增/重命名/删除；可按日志簿、波段、模式、QSL 状态、文本搜索与时间倒序/正序筛选。
 - **ADIF 3.1.4 导入/导出**：解析器读取 ADIF 头、字段长度与类型指示符，支持 Unicode 长度按字符计算，保留未知字段及其 ADIF 类型；导入前预览，按呼号/日期/时间/波段/模式识别重复记录；导出带标准头（`PROGRAMID TINGBOLOG`、`PROGRAMVERSION`、`ADIF_VER 3.1.4`）。详见 [docs/ADIF.md](docs/ADIF.md)。
+- **本机 + 服务器双存储**：QSO、日志簿、站台资料、偏好与奖项标记自动保存在本机，并同步到当前账户的服务器 SQLite 存储。离线时继续写本机，恢复网络后自动补传；多设备修改按修订号检测并自动合并（删除与修改冲突时保留修改）。Wavelog/Cloudlog API Key 只保存在本机，不上传服务器。设置页可查看同步状态、服务器修订号并手动触发同步。
 - **CSV / JSON 备份与合并**：CSV 用于表格分析；JSON 备份保留站台设置、日志簿、QSO 全部数据、奖项申请标记与偏好（出于安全不包含云端/平台 API Key）。导入 JSON 可选合并或替换。
 
 ### QSL 与奖项
@@ -74,7 +75,7 @@
 ```
 tingbo-log/
 ├─ packages/core/       # 领域核心：ADIF、呼号/DXCC、QSO、奖项、FT8/FT4、CW、SSTV、WAV、备份
-├─ apps/server/         # Express + ws + node:sqlite：账户/管理后台/聊天/QSL 代理/版本发布
+├─ apps/server/         # Express + ws + node:sqlite：账户/管理后台/聊天/QSL 代理/版本发布/日志同步
 ├─ apps/admin/          # React + Vite 管理后台
 ├─ apps/client/         # React + Vite 客户端（Web / Electron / Capacitor 共用）
 ├─ apps/desktop/        # Electron 桌面壳（Windows/macOS/Linux）
@@ -84,8 +85,9 @@ tingbo-log/
 ```
 
 - 客户端数据存储：Web 版、Android 与 iOS 使用 IndexedDB（按服务端 + 账户 ID 隔离）；Electron 通过安全的 preload 桥写入本地 JSON 文件。
+- 服务端日志存储：`user_workspaces` 表按用户保存脱敏后的完整工作区快照（QSO/日志簿/资料/偏好等），使用单调递增的修订号做乐观并发控制；接口为 `GET/PUT /api/workspace`。客户端保存本机与服务器两份，并保存上次同步快照用于三方合并。`cloud` 配置（含 API Key）在上传前与服务器端均会被剔除。
 - 服务端无需独立数据库服务，仅使用 Node.js 内置 `node:sqlite`。
-- 认证：Bearer 令牌；客户端在服务器临时不可达时可用尚未过期的缓存会话离线使用日志，恢复网络后重新校验。
+- 认证：Bearer 令牌；客户端在服务器临时不可达时可用尚未过期的缓存会话离线使用日志，恢复网络后重新校验并自动补传日志。
 - 版本：Node 24.22.2、Electron 40、React 19、Vite 7、Express 4、TypeScript 5.9。
 
 ---
@@ -97,7 +99,7 @@ tingbo-log/
 - **Node.js ≥ 22.13**（推荐 Node 24 LTS）；npm 11+。
 - 桌面端打包：Electron / electron-builder；Windows 安装包在 Windows 上构建。
 - Android 构建：**JDK 21**（Capacitor 7.6 的 Android 插件以 Java 21 工具链编译）、Android SDK Platform 35、Build-Tools 35.0.0。命令 `npm run android:build` 会自动发现常见 JDK 21 安装目录并读取 `ANDROID_HOME` / `ANDROID_SDK_ROOT`；也可手动设置 `JAVA_HOME`。
-- iOS 构建：需要 macOS + Xcode（Capacitor 7.6 的 iOS 工程最低 iOS 14.0）与 CocoaPods，真机/App Store 还需要 Apple ID 或 Apple Developer 账号签名。详见 [docs/IOS.md](docs/IOS.md)。
+- iOS 构建：需要 macOS + Xcode（本工程最低 iOS 15.0，以保证 WKWebView 的麦克风采集与权限处理）与 CocoaPods，真机/App Store 还需要 Apple ID 或 Apple Developer 账号签名。详见 [docs/IOS.md](docs/IOS.md)。
 - Web：现代 Chromium 浏览器（Web 版页面本身需要先从服务器加载；登录后日志数据可离线使用）。FT8/FT4 需要设备支持 12 kHz Web Audio 上下文，CW/SSTV 需要麦克风权限。
 
 ### 安装、构建、运行本地服务端
@@ -207,7 +209,7 @@ storeFile=/absolute/path/tingbo-release.jks
 - 聊天不是端到端加密：消息存储在服务端，管理员可按需求查看（“聊天审计”）。页面内有明确提示。
 - 远程部署请使用 HTTPS。登录页对未加密的 HTTP 服务器显示警告；Android 端为兼容自建服务器允许 HTTP 连接，iOS 的 WKWebView 也允许 Web 内容连接 HTTP 自建服务器，但仍建议启用 SSL。
 - 管理员初始账户随机生成；请立即改密并删除 `INITIAL_ADMIN.txt`。管理员登录同样需要图形验证码并有限流。
-- 登录令牌在服务端只保存哈希；Electron 本地存储中的会话值利用系统 `safeStorage` 加密（可用时），工作日志数据保存在本机用户目录。
+- 登录令牌在服务端只保存哈希；Electron 本地存储中的会话值利用系统 `safeStorage` 加密（可用时）。日志以本地优先方式保留在本机，同时自动同步到当前账户的服务器 SQLite 存储；Wavelog/Cloudlog API Key 仅保存在本机。
 - Android 已关闭系统备份（`allowBackup=false`），避免日志数据随系统云备份离开设备；请使用应用内 JSON/ADIF 备份。
 - 版本发布、初始管理员、平台凭据等敏感数据均位于服务端 `TB_DATA_DIR`，请限制目录权限并做好备份。
 - JSON 备份不包含云端/平台 API Key；恢复“替换”后需要重新配置云端凭据。
@@ -219,14 +221,15 @@ storeFile=/absolute/path/tingbo-release.jks
 
 自动化测试：
 
-- `packages/core`：**76 项**（ADIF 解析/导出与字段保真、呼号/DXCC、QSO/曾通联/确认匹配、六奖项统计、莫尔斯编解码、FT8 消息与自动序列状态机、7 种 SSTV 模式编解码、WAV、备份合并；详见测试文件）。
-- `apps/server`：**36 项**（提供商适配器 Mock、账户/会话/好友/聊天/管理 API、版本选择与 iOS IPA 发布等）。
+- `packages/core`：**83 项**（ADIF 解析/导出与字段保真、呼号/DXCC、QSO/曾通联/确认匹配、六奖项统计、莫尔斯编解码、FT8 消息与自动序列状态机、7 种 SSTV 模式编解码、WAV、备份合并、本机/服务器三方合并与删除冲突策略；详见测试文件）。
+- `apps/server`：**39 项**（提供商适配器 Mock、账户/会话/好友/聊天/管理 API、版本选择与 iOS IPA 发布、服务器日志工作区存取/修订冲突/账户隔离/密钥剔除等）。
 - 类型检查与生产构建：core、client、admin、server 均通过；Web 客户端与 admin 构建产物由服务端托管。
 
 手工/端到端验证：
 
 - 管理后台登录（验证码）与创建用户；
 - 客户端登录、站台设置、手动新增 QSO、呼号自动识别与“曾通联”提示、日志检索；
+- 本机 + 服务器双存：在本机测试服务器登录后自动建立 `user_workspaces` 记录；新增 QSO 后服务器修订号/ QSO 数更新；清空本机工作区与同步检查点后重新加载，能从服务器恢复 QSO；设置页显示“本机 + 服务器已同步”；`cloud` API Key 未进入服务器数据；
 - ADIF 导入（含未知字段/类型、长度与来源预览、无效记录提示、重复检测）与带标准头导出；导出文件保留未知字段及类型指示符；
 - QSL 页、奖项页、云端备份页、设置页、聊天页渲染；
 - 两个用户经 **账户 ID** 添加好友、接受请求、WebSocket 实时互发消息；管理员聊天审计页面可见会话与消息摘要；
@@ -240,9 +243,9 @@ storeFile=/absolute/path/tingbo-release.jks
 - 真实 LoTW/eQSL/QRZ/Club Log/Wavelog 账户的线上接口与确认回写（仅有适配器单元测试与 Mock 验证）；
 - 真实 TQSL 命令行的签名上传（桌面端界面与 IPC 已实现，需安装 TQSL 并持有呼号证书）；
 - 实际电台音频链路下的 FT8/FT4 自动应答（时隙调度、编解码与 Web Worker 已实现；建议先用两台设备/音频回环测试）；
-- Android 真机上的麦克风/WebView/更新流程（APK 已构建并检查版本、权限与内置资源；未连真机运行）；
+- Android 真机上的麦克风/WebView/更新流程（APK 已构建并检查版本、权限与内置资源；已补上 WebView `getUserMedia` 所需的 `MODIFY_AUDIO_SETTINGS` 权限，但未连真机/华为设备运行验证）；
 - Windows Electron 安装包在本宿主环境无法启动（Electron 二进制在构建宿主上初始化时崩溃；安装包已成功构建并完成结构/签名检查，但未进行本机运行截图验收）。
-- iOS：工程、权限、图标/启动图和平台版本接口已实现并完成静态同步检查；本构建环境为 Windows，无法生成/签名 IPA，也未在 Xcode 模拟器或真机上验证。iOS 的麦克风/相机权限与 12 kHz Web Audio 需在 Mac + 真机上验收。
+- iOS：工程、权限、图标/启动图、最低 iOS 15.0 与平台版本接口已实现并完成静态同步检查；本构建环境为 Windows，无法生成/签名 IPA，也未在 Xcode 模拟器或真机上验证。iOS 的麦克风/相机权限与 12 kHz Web Audio 需在 Mac + 真机上验收。GitHub Actions 的未签名 iOS 工作流已提供，但本次执行时 macOS runner 排队，未产出 IPA。
 - Android 15 edge-to-edge 安全区修复：已加入原生 WebView 边距、深色状态栏主题与 iOS CSS 安全区样式，并重新构建 APK；本环境没有 Android 真机/模拟器，未做真机截图验收。
 
 ---
@@ -255,7 +258,7 @@ storeFile=/absolute/path/tingbo-release.jks
 4. **LoTW 官方确认可延迟**：上传成功只代表 TQSL 已接受并提交；请稍后回到 QSL 页面“拉取确认”。
 5. **桌面构建**：本仓库配置了 Windows NSIS/Portable、macOS 与 Linux 构建目标，但本次交付环境主要产出/验证 Windows 构建；macOS/Linux 安装包需在对应系统上打包，且未签名构建可能被系统安全策略拦截。**Windows 构建产物未签名**（SmartScreen 提示属正常）。
 6. **Android 签名**：默认 Debug 签名仅用于测试；正式发布请替换为你的 release keystore。**iOS** 必须在 macOS 上使用 Xcode/Apple 证书签名；当前仓库不包含签名 IPA。App Store / TestFlight 还需要 Apple Developer Program 账号，并遵守 App Store 的隐私与审核要求。
-7. **UI 文案与平台**：部分平台仅提供简单表单/卡片布局，所有页面按移动端响应式设计；超长日志列表会分页/截断显示，完整数据仍保存在本地与备份中。
+7. **UI 文案与平台**：部分平台仅提供简单表单/卡片布局，所有页面按移动端响应式设计；超长日志列表会分页/截断显示，完整数据保存在本地与服务器（服务器可用时）以及手工备份中。
 8. **Electron 本机启动验证**：当前开发宿主上的 Electron 在初始化阶段崩溃（与系统/沙箱环境相关），因此未能在本机对桌面窗口做运行时验收；`electron-builder` 打包与本地客户端 Web 构建均已通过，v1.0.0 的 Windows 安装包/便携版已随 Release 提供。正式广泛分发前，建议先在目标 Windows 机器上启动运行检查（或重新执行 `npm run desktop:build`）。
 
 ---

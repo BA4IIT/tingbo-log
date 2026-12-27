@@ -274,7 +274,7 @@ location / {
 
 需要备份的只有 `TB_DATA_DIR`：
 
-- `tingbo.sqlite`（及运行时的 `-wal` / `-shm` 文件）
+- `tingbo.sqlite`（及运行时的 `-wal` / `-shm` 文件；其中 `user_workspaces` 表保存登录用户的服务器日志）
 - `uploads/`（版本发布包）
 - 建议将 `tingbo.env` 也纳入安全备份（含初始管理员信息时尤其注意）
 
@@ -304,7 +304,7 @@ npm run build
 systemctl start tingbo-log
 ```
 
-升级服务端不会影响客户端本地日志与云端实例（Wavelog/Cloudlog）中的数据。建议升级前备份 `TB_DATA_DIR`；如果构建后出现接口异常，可回退到上一提交并恢复数据目录。
+升级服务端不会影响客户端本地日志与云端实例（Wavelog/Cloudlog）中的数据。启动新版本时会自动创建 `user_workspaces` 表（`CREATE TABLE IF NOT EXISTS`），不需要手工迁移。建议升级前备份 `TB_DATA_DIR`；如果构建后出现接口异常，可回退到上一提交并恢复数据目录。日志同步接口为 `GET/PUT /api/workspace`，使用用户的 Bearer 会话，只能访问自己的数据；每个账户在服务器上的日志副本是完整 JSON 快照并带单调递增修订号。
 
 ### 首次管理员重置（忘记密码时）
 
@@ -324,6 +324,8 @@ sudo -u www /usr/bin/node --env-file=/www/wwwroot/tingbo.env \
 - **版本发布上传失败 413**：增大 Nginx `client_max_body_size`，并确认 `TB_MAX_UPLOAD_BYTES` 足够大。
 - **WebSocket 断开/重连**：检查 Nginx `/ws` 的 `proxy_read_timeout` 与 `Upgrade`/`Connection` 头；不要用普通 TCP 负载均衡直接转发而不带 WebSocket 配置。
 - **Android / iOS 无法连接 HTTP 地址**：两端已允许 WebView 连接 HTTP 自建服务器，但强烈建议使用 HTTPS；若使用 HTTP 请确认服务端没有被浏览器/网络策略拦截（登录页会显示明文传输警告）。iOS 还需要在 `Info.plist` 中保留 ATS 的 `NSAllowsArbitraryLoadsInWebContent` 配置。
+- **设置页提示“当前服务器不支持日志同步”**：线上服务端还是旧版本，未包含 `/api/workspace` 路由；更新并重启服务端后，客户端点击“立即同步”即可，期间本机日志不受影响。
+- **日志同步 413 / 体积过大**：客户端会把 QSO、日志簿、站台资料、偏好与奖项状态作为完整快照上传；单次请求过大时检查 Nginx 的 `client_max_body_size` 与 Node 的 `express.json({ limit: '30mb' })`。日志很大时建议先导出备份、归档旧日志本。
 - **管理员忘记密码**：使用上面的 `reset-admin.js`；该脚本会重置管理员并为所有管理员会话失效。
 - **`node:sqlite` 报错/找不到**：确认 Node.js 版本 ≥ 22.13；宝塔 Node 管理器安装 24 LTS 最稳妥。
 - **构建报 `Cannot find module @rollup/rollup-linux-x64-gnu`（或缺少 `@esbuild/linux-x64`）**：这是 npm 可选依赖的已知问题，常见于 Windows 生成的 package-lock 未包含 Linux 原生包。主分支的 `package-lock.json` 已补齐各平台可选依赖；如果使用旧源码包，可在项目根目录执行：

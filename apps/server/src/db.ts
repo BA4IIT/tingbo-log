@@ -122,6 +122,15 @@ CREATE TABLE IF NOT EXISTS integrations (
   PRIMARY KEY (user_id, provider)
 );
 
+CREATE TABLE IF NOT EXISTS user_workspaces (
+  user_id TEXT PRIMARY KEY,
+  data_json TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 0,
+  qso_count INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  synced_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS audit_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   actor_type TEXT NOT NULL,
