@@ -5,7 +5,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { hashToken } from './security.js';
 
 interface SessionRow {
-  kind: 'user' | 'admin';
+  kind: 'user' | 'admin' | 'subadmin';
   subject_id: string;
   expires_at: string;
 }
@@ -93,7 +93,16 @@ export class RealtimeHub {
     const row = db.prepare('SELECT kind, subject_id, expires_at FROM sessions WHERE token_hash = ?').get(hashToken(token)) as unknown as SessionRow | undefined;
     if (!row) return null;
     if (new Date(row.expires_at).getTime() < Date.now()) return null;
-    if (row.kind === 'admin') return { kind: 'admin', id: row.subject_id };
+    if (row.kind === 'admin') {
+      const admin = db.prepare('SELECT id FROM admins WHERE id = 1').get() as unknown as { id: number } | undefined;
+      if (!admin || row.subject_id !== String(admin.id)) return null;
+      return { kind: 'admin', id: row.subject_id };
+    }
+    if (row.kind === 'subadmin') {
+      const user = db.prepare('SELECT id, status, role FROM users WHERE id = ?').get(row.subject_id) as unknown as { id: string; status: string; role: string } | undefined;
+      if (!user || user.status !== 'active' || user.role !== 'admin') return null;
+      return { kind: 'admin', id: user.id };
+    }
     const user = db.prepare('SELECT id, status FROM users WHERE id = ?').get(row.subject_id) as unknown as { id: string; status: string } | undefined;
     if (!user || user.status !== 'active') return null;
     return { kind: 'user', id: user.id };

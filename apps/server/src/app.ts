@@ -19,6 +19,8 @@ import { createAdminRouter } from './routes/admin.js';
 import { createVersionsRouter } from './routes/versions.js';
 import { createIntegrationsRouter } from './routes/integrations.js';
 import { createWorkspaceRouter } from './routes/workspace.js';
+import { createNetRouter } from './routes/net.js';
+import { createSystemMessagesRouter } from './routes/system-messages.js';
 import { getPublishedVersions, pickLatest, PLATFORM_LABELS, PLATFORMS, resolveDownloadUrl } from './version-utils.js';
 
 export interface CreatedApp {
@@ -152,6 +154,8 @@ export function createApp(options: AppOptions = {}): CreatedApp {
   app.use('/api', createAuthRouter(ctx));
   app.use('/api', createUserRouter(ctx));
   app.use('/api', createAdminRouter(ctx));
+  app.use('/api', createNetRouter(ctx));
+  app.use('/api', createSystemMessagesRouter(ctx));
   app.use('/api', createVersionsRouter(ctx));
   app.use('/api', createWorkspaceRouter(ctx));
   app.use('/api', createIntegrationsRouter(ctx));

@@ -1,12 +1,14 @@
-export type PageKey = 'dashboard' | 'log' | 'awards' | 'qsl' | 'modes' | 'chat' | 'cloud' | 'settings';
+export type PageKey = 'dashboard' | 'net' | 'log' | 'awards' | 'qsl' | 'modes' | 'chat' | 'messages' | 'cloud' | 'settings';
 
 export const PAGE_LABELS: Record<PageKey, string> = {
   dashboard: '概览',
+  net: '台网点名',
   log: '通联日志',
   awards: '奖项追踪',
   qsl: 'QSL 确认',
   modes: '数字模式',
   chat: '好友与聊天',
+  messages: '系统消息',
   cloud: '云端与备份',
   settings: '设置',
 };

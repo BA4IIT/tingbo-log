@@ -13,6 +13,7 @@ export interface UserRow {
   display_name: string;
   callsign: string;
   status: 'active' | 'banned';
+  role: 'member' | 'relay' | 'admin';
   note: string;
   created_at: string;
   updated_at: string;
@@ -30,9 +31,18 @@ export interface AdminRow {
   updated_at: string;
 }
 
+/** Authenticated actor in the admin console: the built-in super admin or a user with role=admin. */
+export interface AdminActor {
+  id: string;
+  username: string;
+  role: 'super' | 'admin';
+  password_hash: string;
+  display_name?: string;
+}
+
 export interface SessionRow {
   token_hash: string;
-  kind: 'user' | 'admin';
+  kind: 'user' | 'admin' | 'subadmin';
   subject_id: string;
   created_at: string;
   expires_at: string;
@@ -108,7 +118,7 @@ export function parseBearer(req: Request): string | null {
 
 export function createSession(
   ctx: AppContext,
-  kind: 'user' | 'admin',
+  kind: 'user' | 'admin' | 'subadmin',
   subjectId: string,
   ttlMs: number,
   req: Request,
@@ -135,6 +145,7 @@ export function publicUser(row: UserRow, online?: boolean): Record<string, unkno
     displayName: row.display_name || row.username,
     callsign: row.callsign || '',
     status: row.status,
+    role: row.role || 'member',
     createdAt: row.created_at,
     ...(online !== undefined ? { online } : {}),
   };
@@ -147,6 +158,7 @@ export function adminUserView(row: UserRow): Record<string, unknown> {
     displayName: row.display_name || row.username,
     callsign: row.callsign || '',
     status: row.status,
+    role: row.role || 'member',
     note: row.note || '',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -157,7 +169,7 @@ export function adminUserView(row: UserRow): Record<string, unknown> {
 }
 
 export function adminView(row: AdminRow): Record<string, unknown> {
-  return { id: String(row.id), username: row.username };
+  return { id: String(row.id), username: row.username, role: 'super' };
 }
 
 export function makeUserAuth(ctx: AppContext) {
@@ -196,28 +208,59 @@ export function makeAdminAuth(ctx: AppContext) {
       return;
     }
     const session = findSession(ctx, token);
-    if (!session || session.kind !== 'admin' || new Date(session.expires_at).getTime() < Date.now()) {
+    if (!session || (session.kind !== 'admin' && session.kind !== 'subadmin') || new Date(session.expires_at).getTime() < Date.now()) {
       res.status(401).json({ error: 'unauthorized', message: '管理员登录已过期，请重新登录' });
       return;
     }
-    const admin = ctx.db.prepare('SELECT * FROM admins WHERE id = 1').get() as unknown as AdminRow | undefined;
-    if (!admin) {
-      res.status(401).json({ error: 'unauthorized', message: '管理员不存在' });
-      return;
+    let actor: AdminActor | null = null;
+    if (session.kind === 'admin') {
+      const admin = ctx.db.prepare('SELECT * FROM admins WHERE id = 1').get() as unknown as AdminRow | undefined;
+      if (!admin) {
+        res.status(401).json({ error: 'unauthorized', message: '管理员不存在' });
+        return;
+      }
+      if (session.subject_id !== String(admin.id)) {
+        res.status(401).json({ error: 'unauthorized', message: '管理员会话无效' });
+        return;
+      }
+      actor = { id: String(admin.id), username: admin.username, role: 'super', password_hash: admin.password_hash };
+    } else {
+      const user = ctx.db.prepare('SELECT * FROM users WHERE id = ?').get(session.subject_id) as unknown as UserRow | undefined;
+      if (!user || user.role !== 'admin' || user.status !== 'active') {
+        res.status(401).json({ error: 'unauthorized', message: '普通管理员会话已失效' });
+        return;
+      }
+      actor = {
+        id: user.id,
+        username: user.username,
+        role: 'admin',
+        password_hash: user.password_hash,
+        display_name: user.display_name,
+      };
     }
-    res.locals.admin = admin;
+    res.locals.admin = actor;
     res.locals.session = session;
     res.locals.token = token;
     next();
   };
 }
 
+/** Middleware for admin routes that only the built-in super admin may use. */
+export function superAdminOnly(req: Request, res: Response, next: NextFunction): void {
+  const actor = res.locals.admin as AdminActor | undefined;
+  if (!actor || actor.role !== 'super') {
+    res.status(403).json({ error: 'forbidden', message: '此操作只有超级管理员可以进行' });
+    return;
+  }
+  next();
+}
+
 export function requireUser(res: Response): UserRow {
   return res.locals.user as UserRow;
 }
 
-export function requireAdmin(res: Response): AdminRow {
-  return res.locals.admin as AdminRow;
+export function requireAdmin(res: Response): AdminActor {
+  return res.locals.admin as AdminActor;
 }
 
 /** Rate limiter for login attempts (in-memory, per server process). */

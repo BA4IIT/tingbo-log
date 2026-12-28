@@ -16,3 +16,5 @@ export * from './ft8.js';
 export * from './sstv.js';
 export * from './cloud.js';
 export * from './workspace-sync.js';
+export * from './roles.js';
+export * from './stickers.js';

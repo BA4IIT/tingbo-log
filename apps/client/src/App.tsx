@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   APP_VERSION, compareVersions, utcDate, utcTime, type AppVersionInfo, type Qso,
 } from '@tingbo/core';
 import {
-  AlertTriangle, BookOpen, Cloud, Download, Info, LayoutDashboard, LogOut, MessagesSquare, Radio, RefreshCw, Settings,
+  AlertTriangle, Bell, BookOpen, Cloud, Download, Info, LayoutDashboard, LogOut, MessagesSquare, Radio, RadioTower, RefreshCw, Settings,
   ShieldCheck, Trophy, Wifi, WifiOff, X,
 } from 'lucide-react';
 import { AuthProvider, WorkspaceProvider, useAuth, useWorkspace } from './state';
-import { DEFAULT_FEATURE_FLAGS, featureEnabled, fetchLatestVersion } from './api';
+import { DEFAULT_FEATURE_FLAGS, errorText, featureEnabled, fetchLatestVersion, type SystemMessage } from './api';
 import { PAGE_LABELS, type PageKey } from './nav';
 import { BrandMark, Spinner, ToastHost, notify, useNow } from './ui';
 import { currentUpdatePlatform, openExternalUrl } from './platform';
@@ -21,14 +21,18 @@ import { CloudPage } from './pages/CloudPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { ModesPage } from './pages/ModesPage';
 import { QsoFormModal } from './pages/QsoForm';
+import { NetRollCallPage } from './pages/NetRollCallPage';
+import { SystemMessagesPage } from './pages/SystemMessagesPage';
 
-const NAV_ITEMS: Array<{ key: PageKey; icon: any; feature?: 'awards' | 'qsl' | 'chat' | 'cloudSync' }> = [
+const NAV_ITEMS: Array<{ key: PageKey; icon: any; feature?: 'awards' | 'qsl' | 'chat' | 'cloudSync'; relayOnly?: boolean }> = [
   { key: 'dashboard', icon: LayoutDashboard },
+  { key: 'net', icon: RadioTower, relayOnly: true },
   { key: 'log', icon: BookOpen },
   { key: 'awards', icon: Trophy, feature: 'awards' },
   { key: 'qsl', icon: ShieldCheck, feature: 'qsl' },
   { key: 'modes', icon: Radio },
   { key: 'chat', icon: MessagesSquare, feature: 'chat' },
+  { key: 'messages', icon: Bell },
   { key: 'cloud', icon: Cloud, feature: 'cloudSync' },
   { key: 'settings', icon: Settings },
 ];
@@ -54,17 +58,53 @@ function AppShell() {
   const [editor, setEditor] = useState<{ qso: Qso | null; defaultLogbookId?: string; key: number } | null>(null);
   const [latest, setLatest] = useState<AppVersionInfo | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
+  const [systemMessages, setSystemMessages] = useState<SystemMessage[]>([]);
+  const [systemUnread, setSystemUnread] = useState(0);
+  const [systemLoading, setSystemLoading] = useState(false);
+  const [systemError, setSystemError] = useState('');
 
   const features = session?.features || DEFAULT_FEATURE_FLAGS;
+  const role = session?.user.role || 'member';
   const navItems = useMemo(() => NAV_ITEMS.filter((item) => {
+    if (item.relayOnly && role !== 'relay') return false;
     if (item.feature) return featureEnabled(features, item.feature);
     if (item.key === 'modes') return featureEnabled(features, 'ft8') || featureEnabled(features, 'cw') || featureEnabled(features, 'sstv');
     return true;
-  }), [features]);
+  }), [features, role]);
   const pageAllowed = navItems.some((n) => n.key === page);
   useEffect(() => {
     if (!pageAllowed) setPage('dashboard');
   }, [pageAllowed]);
+
+  const loadSystemMessages = useCallback(async (silent = true) => {
+    if (!auth.api || !auth.online) return;
+    if (!silent) setSystemLoading(true);
+    try {
+      const res = await auth.api.get<{ messages: SystemMessage[]; unread: number }>('/api/system-messages?limit=100', 30000);
+      setSystemMessages(res.messages || []);
+      setSystemUnread(Number(res.unread || 0));
+      setSystemError('');
+    } catch (err) {
+      if (!silent) setSystemError(errorText(err));
+    } finally {
+      if (!silent) setSystemLoading(false);
+    }
+  }, [auth.api, auth.online]);
+
+  useEffect(() => {
+    if (!auth.api || !auth.online || !session) return;
+    void loadSystemMessages(true);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void loadSystemMessages(true);
+    }, 60000);
+    const onFocus = () => { if (document.visibilityState === 'visible') void loadSystemMessages(true); };
+    window.addEventListener('focus', onFocus);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', onFocus); };
+  }, [auth.api, auth.online, session?.user.id, loadSystemMessages]);
+
+  useEffect(() => {
+    if (page === 'messages' && auth.online) void loadSystemMessages(false);
+  }, [page, auth.online, loadSystemMessages]);
 
   // Check for client updates from the configured server.
   useEffect(() => {
@@ -99,6 +139,8 @@ function AppShell() {
     switch (page) {
       case 'dashboard':
         return <DashboardPage onNavigate={navigate} onNewQso={() => openNewQso()} onSearchCall={searchCallInLog} />;
+      case 'net':
+        return <NetRollCallPage />;
       case 'log':
         return <LogPage onNewQso={openNewQso} onEditQso={openEditQso} initialQuery={logQuery} adifEnabled={featureEnabled(features, 'adif')} />;
       case 'awards':
@@ -109,6 +151,16 @@ function AppShell() {
         return <ModesPage onOpenSettings={() => navigate('settings')} />;
       case 'chat':
         return <ChatPage />;
+      case 'messages':
+        return (
+          <SystemMessagesPage
+            messages={systemMessages}
+            unread={systemUnread}
+            loading={systemLoading}
+            error={systemError}
+            onRefresh={() => loadSystemMessages(false)}
+          />
+        );
       case 'cloud':
         return <CloudPage />;
       case 'settings':
@@ -135,6 +187,7 @@ function AppShell() {
               <button key={item.key} className={`app-nav-item ${page === item.key ? 'active' : ''}`} onClick={() => navigate(item.key)}>
                 <Icon size={17} /><span>{PAGE_LABELS[item.key]}</span>
                 {item.key === 'log' && data.qsos.length > 0 && <em className="nav-count">{data.qsos.length}</em>}
+                {item.key === 'messages' && systemUnread > 0 && <em className="nav-count unread">{systemUnread}</em>}
               </button>
             );
           })}
@@ -177,6 +230,13 @@ function AppShell() {
           </div>
         )}
         {session?.announcement && <div className="app-banner info"><Info size={16} /><div className="banner-text"><strong>公告</strong><span>{session.announcement}</span></div></div>}
+        {systemUnread > 0 && page !== 'messages' && (
+          <div className="app-banner info">
+            <Bell size={16} />
+            <div className="banner-text"><strong>系统消息</strong><span>你有 {systemUnread} 条未读系统消息。</span></div>
+            <button className="btn sm" onClick={() => navigate('messages')}>查看</button>
+          </div>
+        )}
         {storageError && <div className="app-banner red"><AlertTriangle size={16} /><span>本地保存出现问题：{storageError}。请导出备份并检查浏览器/设备存储空间。</span></div>}
         {serverSync.status === 'error' && (
           <div className="app-banner red">

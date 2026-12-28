@@ -44,6 +44,59 @@ export interface ServerWorkspace {
   syncedAt: string;
 }
 
+export interface ChatAttachment {
+  kind: 'file' | 'image' | 'sticker';
+  id?: string;
+  name?: string;
+  size?: number;
+  mime?: string;
+  stickerId?: string;
+  label?: string;
+}
+
+export interface SystemMessage {
+  id: number;
+  title: string;
+  body: string;
+  senderName: string;
+  senderId: string;
+  targetType: string;
+  createdAt: string;
+  readAt?: string | null;
+  recipientCount?: number;
+  readCount?: number;
+}
+
+export interface NetEntry {
+  id: number;
+  sessionId: string;
+  callsign: string;
+  qth: string;
+  signalReport: string;
+  equipment: string;
+  antenna: string;
+  power: string;
+  loggedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NetSession {
+  id: string;
+  relayCallsign: string;
+  controlOps: string[];
+  relayParams: string;
+  startTime: string;
+  status: 'active' | 'completed';
+  endTime?: string | null;
+  entryCount?: number;
+  lastEntryAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  owner?: { id: string; username: string; displayName: string; callsign: string; role?: string };
+  entries?: NetEntry[];
+}
+
 async function parseResponse<T>(res: Response, path: string): Promise<T> {
   const text = await res.text();
   let json: any = null;
@@ -145,6 +198,24 @@ export class ApiClient {
 
   get<T = any>(path: string, timeoutMs?: number): Promise<T> {
     return this.request<T>(path, { method: 'GET', timeoutMs });
+  }
+
+  /** Authenticated binary fetch for chat attachments (images are rendered from object URLs). */
+  async getBlob(path: string, timeoutMs = 60_000): Promise<Blob> {
+    const res = await rawFetch(`${this.serverUrl}${path}`, { method: 'GET', headers: { Authorization: `Bearer ${this.token}` } }, timeoutMs);
+    if (res.status === 401) {
+      this.onUnauthorized?.();
+    }
+    if (!res.ok) {
+      let message = `文件请求失败（HTTP ${res.status}）`;
+      try {
+        const text = await res.text();
+        const json = JSON.parse(text);
+        if (json?.message) message = json.message;
+      } catch { /* ignore */ }
+      throw new ApiError(message, res.status, 'blob_request_failed');
+    }
+    return res.blob();
   }
   post<T = any>(path: string, body?: unknown, timeoutMs?: number): Promise<T> {
     return this.request<T>(path, { method: 'POST', body, timeoutMs });

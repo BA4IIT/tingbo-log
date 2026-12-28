@@ -138,12 +138,19 @@ export interface WorkspaceData {
   updatedAt: string;
 }
 
+/** Roles assignable to normal user accounts. The built-in admin is a super admin. */
+export type UserRole = 'member' | 'relay' | 'admin';
+
+/** Admin-console roles: the built-in admin and user accounts with role=admin. */
+export type AdminRole = 'super' | 'admin';
+
 export interface UserPublic {
   id: string;
   username: string;
   displayName?: string;
   callsign?: string;
   status: 'active' | 'banned';
+  role?: UserRole;
   createdAt?: string;
 }
 

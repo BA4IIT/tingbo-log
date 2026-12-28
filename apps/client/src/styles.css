@@ -709,8 +709,9 @@ input[type="date"], input[type="time"] { color-scheme: dark; }
 .chat-bubble { border: 1px solid var(--line); background: rgba(16, 45, 59, 0.84); border-radius: 14px 14px 14px 4px; padding: 9px 12px; font-size: 13.5px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; color: #e6f5f7; }
 .chat-msg.mine .chat-bubble { background: linear-gradient(135deg, rgba(33, 110, 111, 0.68), rgba(31, 75, 111, 0.72)); border-color: rgba(53, 208, 186, 0.24); border-radius: 14px 14px 4px 14px; }
 .chat-msg-meta { font-size: 10px; color: var(--faint); padding: 0 3px; }
-.chat-composer { display: flex; gap: 9px; align-items: flex-end; padding: 10px 13px 12px; border-top: 1px solid var(--line); flex: none; background: rgba(6, 22, 32, 0.5); }
-.chat-composer .textarea { min-height: 58px; flex: 1; resize: none; }
+.chat-composer { display: flex; flex-direction: column; gap: 7px; align-items: stretch; padding: 10px 13px 12px; border-top: 1px solid var(--line); flex: none; background: rgba(6, 22, 32, 0.5); }
+.chat-compose-row { display: flex; gap: 9px; align-items: flex-end; width: 100%; }
+.chat-composer .textarea { min-height: 58px; flex: 1; resize: none; min-width: 0; }
 .chat-composer-side { display: flex; flex-direction: column; align-items: center; gap: 5px; flex: none; }
 
 /* ---------- Settings ---------- */
@@ -897,6 +898,99 @@ input[type="date"], input[type="time"] { color-scheme: dark; }
 .sstv-spec-head span { font-size: 10px; color: var(--teal); }
 .sstv-spec-meta { font-size: 10.5px; color: var(--muted); margin: 2px 0; }
 
+/* ---------- Chat attachments & stickers ---------- */
+.chat-tools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.chat-tools .icon-btn.active { color: var(--teal); border-color: rgba(53, 208, 186, 0.42); background: rgba(53, 208, 186, 0.12); }
+.chat-tools .faint { margin-left: 3px; }
+.net-uploading { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--teal); min-width: 0; }
+.net-uploading .spinner { width: 13px; height: 13px; border-width: 2px; }
+.sticker-picker { border: 1px solid var(--line); border-radius: 13px; background: rgba(7, 27, 38, 0.96); padding: 8px 10px; margin-bottom: 2px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25); }
+.sticker-picker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.sticker-picker-head strong { font-size: 12px; color: var(--muted); }
+.sticker-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.sticker-option { padding: 3px; border: 1px solid transparent; border-radius: 11px; background: transparent; cursor: pointer; }
+.sticker-option:hover { border-color: rgba(53, 208, 186, 0.35); background: rgba(53, 208, 186, 0.08); }
+.sticker-option:disabled { opacity: 0.45; cursor: not-allowed; }
+.sticker-option img { display: block; width: 72px; height: 72px; border-radius: 11px; }
+.chat-bubble.has-attachment { padding: 7px; display: flex; flex-direction: column; gap: 5px; max-width: 100%; white-space: normal; }
+.chat-msg.mine .chat-bubble.sticker-bubble, .chat-msg.theirs .chat-bubble.sticker-bubble { background: transparent; border-color: transparent; padding: 0; }
+.chat-caption { white-space: pre-wrap; word-break: break-word; padding: 0 4px 2px; }
+.chat-sticker { line-height: 0; }
+.chat-sticker img { display: block; width: 126px; height: 126px; border-radius: 16px; }
+.chat-image-wrap { width: min(320px, 100%); min-width: 0; }
+.chat-image { display: block; max-width: 100%; max-height: 300px; border-radius: 10px; }
+.chat-image-placeholder { width: 100%; min-height: 130px; display: grid; place-items: center; color: var(--faint); font-size: 12px; background: rgba(5, 22, 31, 0.45); border-radius: 10px; }
+.chat-attachment-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; }
+.chat-attachment-actions .faint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-file-card { display: flex; align-items: center; gap: 10px; width: min(280px, 100%); min-width: 0; }
+.chat-file-icon { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; background: rgba(53, 208, 186, 0.12); color: var(--teal); flex: none; }
+.chat-file-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.chat-file-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.chat-file-card .btn { flex: none; }
+
+/* ---------- System messages ---------- */
+.sysmsg-list { display: grid; gap: 12px; }
+.sysmsg-card { display: flex; flex-direction: column; gap: 10px; }
+.sysmsg-card.unread { border-color: rgba(255, 207, 102, 0.34); background: linear-gradient(180deg, rgba(38, 37, 21, 0.72), rgba(8, 26, 36, 0.92)); }
+.sysmsg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.sysmsg-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sysmsg-title-row h3 { margin: 0; font-size: 16px; }
+.sysmsg-meta { display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: 11.5px; flex-wrap: wrap; }
+.sysmsg-body { white-space: pre-wrap; line-height: 1.8; color: #dceef0; font-size: 13.5px; overflow-wrap: anywhere; }
+.sysmsg-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 1px dashed rgba(123, 204, 205, 0.12); padding-top: 9px; }
+.nav-count.unread { color: #1c1504; background: var(--amber); }
+
+/* ---------- Net roll call ---------- */
+.net-list-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin: 2px 0 12px; }
+.net-list-head strong { display: block; font-size: 15px; }
+.net-list-head .small { display: block; margin-top: 3px; }
+.net-session-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.net-session-card { display: flex; flex-direction: column; gap: 12px; text-align: left; color: inherit; font: inherit; cursor: pointer; transition: border-color 0.15s ease, transform 0.15s ease; }
+.net-session-card:hover { border-color: rgba(53, 208, 186, 0.4); transform: translateY(-1px); }
+.net-session-card.active { border-color: rgba(53, 208, 186, 0.3); }
+.net-session-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.net-session-top strong { display: block; font-size: 14px; line-height: 1.5; }
+.net-session-top .small { display: flex; align-items: center; gap: 5px; margin-top: 5px; }
+.net-session-meta { display: grid; gap: 5px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.net-session-meta span { display: flex; align-items: flex-start; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.net-session-meta svg { flex: none; margin-top: 2px; color: var(--teal); }
+.net-session-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; padding-top: 9px; border-top: 1px dashed rgba(123, 204, 205, 0.12); }
+.net-enter { display: inline-flex; align-items: center; gap: 4px; color: var(--teal); font-size: 12px; font-weight: 700; flex: none; }
+.net-detail-nav { justify-content: space-between; margin-bottom: 11px; }
+.net-detail-card { display: flex; flex-direction: column; gap: 14px; margin-bottom: 15px; }
+.net-detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+.net-title-line { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.net-title-line h2 { margin: 0; font-size: 21px; line-height: 1.35; }
+.net-detail-controls { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 9px; color: var(--muted); font-size: 12.5px; line-height: 1.7; }
+.net-detail-controls span { display: inline-flex; align-items: flex-start; gap: 6px; }
+.net-detail-controls svg { flex: none; margin-top: 3px; color: var(--teal); }
+.net-meta-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.net-meta-grid > div { min-width: 0; padding: 8px 10px; border: 1px solid rgba(123, 204, 205, 0.11); border-radius: 10px; background: rgba(5, 22, 31, 0.36); }
+.net-meta-grid span { display: block; color: var(--faint); font-size: 10.5px; margin-bottom: 2px; }
+.net-meta-grid strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; }
+.net-export-hint { border-top: 1px dashed rgba(123, 204, 205, 0.12); padding-top: 9px; }
+.net-entry-form-card { margin-bottom: 15px; }
+.net-entry-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; align-items: end; }
+.net-entry-form .field { margin-bottom: 0; }
+.net-entry-submit { grid-column: 1 / -1; justify-self: end; margin-top: 2px; }
+.net-entry-submit .btn { min-width: 150px; }
+.net-registered-card { margin-bottom: 15px; }
+.net-entry-list { display: grid; gap: 9px; }
+.net-entry-item { border: 1px solid rgba(123, 204, 205, 0.12); border-radius: 13px; background: rgba(5, 22, 31, 0.32); padding: 10px 12px; }
+.net-entry-item-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.net-entry-id { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.net-entry-id strong { font-size: 14px; }
+.net-seq { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; background: rgba(53, 208, 186, 0.12); color: var(--teal); font-size: 11px; font-weight: 700; flex: none; }
+.net-entry-fields { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
+.net-entry-fields span { display: flex; flex-direction: column; gap: 2px; color: #d5e7ea; font-size: 12px; overflow-wrap: anywhere; }
+.net-entry-fields em { font-style: normal; color: var(--faint); font-size: 10px; }
+.net-control-box { display: flex; flex-wrap: wrap; gap: 6px; min-height: 34px; align-items: center; margin-bottom: 6px; }
+.net-control-chip { gap: 5px; padding: 5px 8px; font-size: 12.5px; color: var(--text); }
+.net-control-chip button { border: none; background: none; color: var(--faint); display: inline-grid; padding: 0; cursor: pointer; }
+.net-control-chip button:hover { color: var(--red); }
+.net-control-add { display: flex; align-items: center; gap: 7px; }
+.net-control-add .input { flex: 1; min-width: 0; }
+
 /* ---------- Responsive ---------- */
 @media (max-width: 1220px) {
   .ft8-grid, .cw-grid, .sstv-grid { grid-template-columns: 1fr; }
@@ -950,6 +1044,11 @@ input[type="date"], input[type="time"] { color-scheme: dark; }
   .form-grid.cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .form-grid.cols-2 { grid-template-columns: 1fr; }
   .span-2 { grid-column: auto; }
+  .net-meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .net-entry-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .net-entry-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .net-detail-head { flex-direction: column; }
+  .sysmsg-head { flex-direction: column; gap: 4px; }
   .import-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .logbook-add { grid-template-columns: 1fr; }
   .logbook-add .btn { width: 100%; }
@@ -1024,6 +1123,15 @@ input[type="date"], input[type="time"] { color-scheme: dark; }
   .integration-actions .btn { flex: 1 1 auto; }
   .award-detail-big strong { font-size: 31px; }
   .chat-main { height: 72vh; }
+  .sticker-grid { gap: 4px; }
+  .sticker-option { padding: 2px; }
+  .sticker-option img { width: 64px; height: 64px; border-radius: 10px; }
+  .chat-file-card { width: 100%; }
+  .net-entry-submit { justify-self: stretch; }
+  .net-entry-submit .btn { width: 100%; }
+  .net-entry-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .net-list-head { align-items: flex-start; flex-direction: column; }
+  .sysmsg-title-row h3 { font-size: 15px; }
   .cw-question-masked { font-size: 18px; }
   .cw-live-text { font-size: 15px; }
   .backup-stats { grid-template-columns: 1fr 1fr; }
@@ -1039,4 +1147,8 @@ input[type="date"], input[type="time"] { color-scheme: dark; }
   .qsl-stats { grid-template-columns: 1fr 1fr; }
   .app-nav-item span { display: none; }
   .app-nav-item.active span { display: inline; }
+  .sticker-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sticker-option img { width: 66px; height: 66px; }
+  .net-entry-form { grid-template-columns: 1fr; }
+  .net-meta-grid { grid-template-columns: 1fr; }
 }

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { Router } from 'express';
 import multer from 'multer';
 import {
-  asyncHandler, getClientIp, makeAdminAuth, parseBoolean, readString, requireAdmin, type AppContext, type VersionRow,
+  asyncHandler, getClientIp, makeAdminAuth, parseBoolean, readString, requireAdmin, superAdminOnly, type AppContext, type VersionRow,
 } from '../context.js';
 import { audit } from '../db.js';
 import { isValidVersion, PLATFORMS, versionView } from '../version-utils.js';
@@ -51,12 +51,12 @@ export function createVersionsRouter(ctx: AppContext): Router {
     },
   });
 
-  router.get('/admin/versions', adminAuth, (req, res) => {
+  router.get('/admin/versions', adminAuth, superAdminOnly, (req, res) => {
     const rows = ctx.db.prepare('SELECT * FROM versions ORDER BY created_at DESC').all() as unknown as VersionRow[];
     res.json({ versions: rows.map((row) => versionView(row, req, ctx.config, true)) });
   });
 
-  router.post('/admin/versions', adminAuth, upload.single('file'), asyncHandler(async (req, res) => {
+  router.post('/admin/versions', adminAuth, superAdminOnly, upload.single('file'), asyncHandler(async (req, res) => {
     let uploadedPath: string | undefined = req.file?.path;
     let persisted = false;
     const cleanup = () => { if (!persisted) removeQuietly(uploadedPath); };
@@ -125,7 +125,7 @@ export function createVersionsRouter(ctx: AppContext): Router {
     }
   }));
 
-  router.patch('/admin/versions/:id', adminAuth, (req, res) => {
+  router.patch('/admin/versions/:id', adminAuth, superAdminOnly, (req, res) => {
     const row = ctx.db.prepare('SELECT * FROM versions WHERE id = ?').get(String(req.params.id || '')) as unknown as VersionRow | undefined;
     if (!row) {
       res.status(404).json({ error: 'not_found', message: '版本不存在' });
@@ -172,7 +172,7 @@ export function createVersionsRouter(ctx: AppContext): Router {
     res.json({ version: versionView(updated, req, ctx.config, true) });
   });
 
-  router.delete('/admin/versions/:id', adminAuth, (req, res) => {
+  router.delete('/admin/versions/:id', adminAuth, superAdminOnly, (req, res) => {
     const row = ctx.db.prepare('SELECT * FROM versions WHERE id = ?').get(String(req.params.id || '')) as unknown as VersionRow | undefined;
     if (!row) {
       res.status(404).json({ error: 'not_found', message: '版本不存在' });

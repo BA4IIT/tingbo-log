@@ -624,3 +624,227 @@ describe('platform integration configs by API', () => {
     expect(logs.text).not.toContain('cloud-key');
   });
 });
+
+describe('account roles and built-in super admin', () => {
+  let deputyId = '';
+  let deputyToken = '';
+  let deputyUserToken = '';
+  let relayId = '';
+  let relayToken = '';
+  let memberId = '';
+  let charlieId = '';
+  let charlieToken = '';
+  let sessionId = '';
+  let entryOneId = 0;
+
+  it('keeps exactly one built-in super admin and supports normal admin console login', async () => {
+    const adminCount = (created.ctx.db.prepare('SELECT COUNT(*) AS n FROM admins').get() as any).n;
+    expect(adminCount).toBe(1);
+    expect(created.ctx.db.prepare('SELECT 1 AS ok FROM admins WHERE id = 1').get()).toBeTruthy();
+
+    const deputy = await http('/api/admin/users', {
+      token: adminToken,
+      body: { username: 'deputya', password: 'DeputyPass123', displayName: 'Deputy A', role: 'admin' },
+    });
+    expect(deputy.status).toBe(201);
+    expect(deputy.json.user.role).toBe('admin');
+    deputyId = deputy.json.user.id;
+
+    const deputyLogin = await adminLogin('deputya', 'DeputyPass123');
+    expect(deputyLogin.status).toBe(200);
+    expect(deputyLogin.json.admin.role).toBe('admin');
+    deputyToken = deputyLogin.json.token;
+    const me = await http('/api/admin/me', { token: deputyToken });
+    expect(me.json.admin).toMatchObject({ username: 'deputya', role: 'admin' });
+
+    const deputyUserLogin = await userLogin('deputya', 'DeputyPass123');
+    expect(deputyUserLogin.status).toBe(200);
+    expect(deputyUserLogin.json.user.role).toBe('admin');
+    deputyUserToken = deputyUserLogin.json.token;
+
+    expect((await http('/api/admin/users', { token: deputyToken })).status).toBe(200);
+    expect((await http('/api/admin/overview', { token: deputyToken })).status).toBe(403);
+    expect((await http('/api/admin/versions', { token: deputyToken })).status).toBe(403);
+    expect((await http('/api/admin/conversations', { token: deputyToken })).status).toBe(403);
+    expect((await http('/api/admin/settings', { token: deputyToken })).status).toBe(403);
+    expect((await http('/api/admin/audit', { token: deputyToken })).status).toBe(403);
+
+    const forbiddenAdmin = await http('/api/admin/users', {
+      token: deputyToken,
+      body: { username: 'forbiddenadmin', password: 'ForbiddenPass123', role: 'admin' },
+    });
+    expect(forbiddenAdmin.status).toBe(403);
+    const forbiddenPromote = await http(`/api/admin/users/${deputyId}`, {
+      token: deputyToken, method: 'PATCH', body: { displayName: 'Nope' },
+    });
+    expect(forbiddenPromote.status).toBe(403);
+  });
+
+  it('assigns relay and member tags and gates roll call access', async () => {
+    const relay = await http('/api/admin/users', {
+      token: adminToken,
+      body: { username: 'relayone', password: 'RelayPass123', displayName: 'Relay One', callsign: 'BG4NET', role: 'relay' },
+    });
+    expect(relay.status).toBe(201);
+    expect(relay.json.user.role).toBe('relay');
+    relayId = relay.json.user.id;
+    const relayLogin = await userLogin('relayone', 'RelayPass123');
+    expect(relayLogin.status).toBe(200);
+    expect(relayLogin.json.user.role).toBe('relay');
+    relayToken = relayLogin.json.token;
+
+    const member = await http('/api/admin/users', {
+      token: deputyToken,
+      body: { username: 'membertwo', password: 'MemberPass123', displayName: 'Member Two', role: 'member' },
+    });
+    expect(member.status).toBe(201);
+    expect(member.json.user.role).toBe('member');
+    memberId = member.json.user.id;
+
+    const charlie = await http('/api/admin/users', {
+      token: deputyToken,
+      body: { username: 'charlie', password: 'CharliePass123', displayName: 'Charlie', role: 'member' },
+    });
+    expect(charlie.status).toBe(201);
+    charlieId = charlie.json.user.id;
+    const charlieLogin = await userLogin('charlie', 'CharliePass123');
+    charlieToken = charlieLogin.json.token;
+
+    const byRole = await http('/api/admin/users?role=relay', { token: deputyToken });
+    expect(byRole.status).toBe(200);
+    expect(byRole.json.users.every((u: any) => u.role === 'relay')).toBe(true);
+    expect(byRole.json.users.some((u: any) => u.id === relayId)).toBe(true);
+
+    const relayToMember = await http(`/api/admin/users/${relayId}`, { token: deputyToken, method: 'PATCH', body: { note: 'checked' } });
+    expect(relayToMember.status).toBe(200);
+    expect(relayToMember.json.user.role).toBe('relay');
+  });
+
+  it('lets relay accounts create a net session, add/edit entries, and exposes it to admins', async () => {
+    const forbidden = await http('/api/net-sessions', {
+      token: deputyUserToken,
+      body: { relayCallsign: 'BG4NET', controlOps: ['BA4IIT'], relayParams: '439.000', startTime: new Date().toISOString() },
+    });
+    expect(forbidden.status).toBe(403);
+
+    const create = await http('/api/net-sessions', {
+      token: relayToken,
+      body: {
+        relayCallsign: 'bg4net',
+        controlOps: ['ba4iit', 'bg4abc'],
+        relayParams: '下行439.100 / 上行434.100 / 88.5Hz',
+        startTime: new Date(Date.now() - 60_000).toISOString(),
+      },
+    });
+    expect(create.status).toBe(201);
+    expect(create.json.session).toMatchObject({ relayCallsign: 'BG4NET', controlOps: ['BA4IIT', 'BG4ABC'], status: 'active' });
+    sessionId = create.json.session.id;
+
+    const entry1 = await http(`/api/net-sessions/${sessionId}/entries`, {
+      token: relayToken,
+      body: { callsign: 'bg1abc', qth: '北京', signalReport: '59', equipment: 'FT-818', antenna: 'GP', power: '5W' },
+    });
+    expect(entry1.status).toBe(201);
+    expect(entry1.json.entry.callsign).toBe('BG1ABC');
+    expect(entry1.json.entry.loggedAt).toBeTruthy();
+    entryOneId = entry1.json.entry.id;
+    const entry2 = await http(`/api/net-sessions/${sessionId}/entries`, { token: relayToken, body: { callsign: 'bg2xyz', qth: '天津' } });
+    expect(entry2.status).toBe(201);
+
+    const adminList = await http('/api/admin/net-sessions?status=active', { token: deputyToken });
+    expect(adminList.status).toBe(200);
+    expect(adminList.json.sessions.some((s: any) => s.id === sessionId && s.entryCount === 2)).toBe(true);
+    const adminDetail = await http(`/api/admin/net-sessions/${sessionId}`, { token: deputyToken });
+    expect(adminDetail.status).toBe(200);
+    expect(adminDetail.json.session.entries).toHaveLength(2);
+    expect(adminDetail.json.session.owner.role).toBe('relay');
+    expect((await http(`/api/admin/net-sessions/${sessionId}`, { token: aliceToken })).status).toBe(401);
+
+    const edit = await http(`/api/net-sessions/${sessionId}/entries/${entryOneId}`, {
+      token: relayToken, method: 'PATCH', body: { signalReport: '57', power: '10W' },
+    });
+    expect(edit.status).toBe(200);
+    expect(edit.json.entry.signalReport).toBe('57');
+    expect(edit.json.entry.loggedAt).toBe(entry1.json.entry.loggedAt);
+
+    const complete = await http(`/api/net-sessions/${sessionId}/complete`, { token: relayToken, body: {} });
+    expect(complete.status).toBe(200);
+    expect(complete.json.session.status).toBe('completed');
+    expect(complete.json.session.endTime).toBeTruthy();
+    expect((await http(`/api/net-sessions/${sessionId}/entries`, { token: relayToken, body: { callsign: 'BG3LATE' } })).status).toBe(409);
+    const editAfterComplete = await http(`/api/net-sessions/${sessionId}/entries/${entryOneId}`, { token: relayToken, method: 'PATCH', body: { qth: '北京市' } });
+    expect(editAfterComplete.status).toBe(200);
+  });
+
+  it('supports broadcast and targeted system messages with read tracking', async () => {
+    const all = await http('/api/admin/system-messages', {
+      token: deputyToken,
+      body: { title: '全体通知', body: '全体成员请查看新的功能说明', target: 'all' },
+    });
+    expect(all.status).toBe(201);
+    expect(all.json.message.recipientCount).toBeGreaterThanOrEqual(4);
+
+    const aliceBox = await http('/api/system-messages', { token: aliceToken });
+    expect(aliceBox.status).toBe(200);
+    expect(aliceBox.json.messages.some((m: any) => m.title === '全体通知')).toBe(true);
+    expect(aliceBox.json.unread).toBeGreaterThanOrEqual(1);
+    const broadcastId = aliceBox.json.messages.find((m: any) => m.title === '全体通知').id;
+    expect((await http(`/api/system-messages/${broadcastId}/read`, { token: aliceToken, body: {} })).status).toBe(200);
+    const aliceBoxAfter = await http('/api/system-messages', { token: aliceToken });
+    expect(aliceBoxAfter.json.messages.find((m: any) => m.id === broadcastId).readAt).toBeTruthy();
+
+    const specific = await http('/api/admin/system-messages', {
+      token: deputyToken,
+      body: { title: '给 Bob 的通知', body: '请查收', target: 'users', userIds: [bobId] },
+    });
+    expect(specific.status).toBe(201);
+    expect(specific.json.message.recipientCount).toBe(1);
+    const bobBox = await http('/api/system-messages', { token: bobToken });
+    expect(bobBox.json.messages.some((m: any) => m.title === '给 Bob 的通知')).toBe(true);
+    const aliceBox2 = await http('/api/system-messages', { token: aliceToken });
+    expect(aliceBox2.json.messages.some((m: any) => m.title === '给 Bob 的通知')).toBe(false);
+    expect((await http('/api/system-messages', { token: deputyToken })).status).toBe(401);
+    expect((await http('/api/admin/system-messages', { token: deputyToken, body: { target: 'all', body: '' } })).status).toBe(400);
+    expect((await http('/api/admin/system-messages', { token: deputyToken, body: { target: 'users', userIds: ['99999999'], body: 'x' } })).status).toBe(400);
+    const history = await http('/api/admin/system-messages', { token: deputyToken });
+    expect(history.status).toBe(200);
+    expect(history.json.messages.some((m: any) => m.title === '全体通知' && m.recipientCount >= 4)).toBe(true);
+  });
+
+  it('sends and downloads chat images, files and stickers with participant authorization', async () => {
+    const pngBytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZTy8AAAAASUVORK5CYII=', 'base64');
+    const imageForm = new FormData();
+    imageForm.append('toId', bobId);
+    imageForm.append('kind', 'image');
+    imageForm.append('clientId', 'image-test-1');
+    imageForm.append('file', new Blob([pngBytes], { type: 'image/png' }), 'tiny.png');
+    const image = await http('/api/chat/messages/attachment', { token: aliceToken, rawBody: imageForm });
+    expect(image.status).toBe(201);
+    expect(image.json.message.attachment).toMatchObject({ kind: 'image', name: 'tiny.png', mime: 'image/png' });
+    const attachmentId = image.json.message.attachment.id;
+    const download = await fetch(`${baseUrl}/api/chat/attachments/${attachmentId}`, { headers: { Authorization: `Bearer ${bobToken}` } });
+    expect(download.status).toBe(200);
+    expect(download.headers.get('content-type')).toBe('image/png');
+    expect(Buffer.from(await download.arrayBuffer()).equals(pngBytes)).toBe(true);
+    expect((await fetch(`${baseUrl}/api/chat/attachments/${attachmentId}`, { headers: { Authorization: `Bearer ${charlieToken}` } })).status).toBe(403);
+
+    const fileForm = new FormData();
+    fileForm.append('toId', bobId);
+    fileForm.append('kind', 'file');
+    fileForm.append('file', new Blob(['hello attachment'], { type: 'text/plain' }), 'notes.txt');
+    const fileMessage = await http('/api/chat/messages/attachment', { token: aliceToken, rawBody: fileForm });
+    expect(fileMessage.status).toBe(201);
+    expect(fileMessage.json.message.attachment).toMatchObject({ kind: 'file', name: 'notes.txt' });
+
+    const sticker = await http('/api/chat/messages', { token: aliceToken, body: { toId: bobId, stickerId: '73', clientId: 'sticker-test-1' } });
+    expect(sticker.status).toBe(200);
+    expect(sticker.json.message.attachment).toMatchObject({ kind: 'sticker', stickerId: '73' });
+    expect((await http('/api/chat/messages', { token: aliceToken, body: { toId: bobId, stickerId: 'not-a-sticker' } })).status).toBe(400);
+
+    const notFriendForm = new FormData();
+    notFriendForm.append('toId', aliceId);
+    notFriendForm.append('kind', 'file');
+    notFriendForm.append('file', new Blob(['nope'], { type: 'text/plain' }), 'nope.txt');
+    expect((await http('/api/chat/messages/attachment', { token: charlieToken, rawBody: notFriendForm })).status).toBe(403);
+  });
+});

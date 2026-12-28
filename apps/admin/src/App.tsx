@@ -1,26 +1,49 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  Activity, AlertTriangle, Ban, Check, CheckCircle2, Clock, Copy, Download, ExternalLink, FileText, Globe,
-  KeyRound, LayoutDashboard, Link2, Lock, LogOut, MessagesSquare, Pencil, Plus, Radio, RefreshCw, Rocket, Save,
+  Activity, AlertTriangle, Ban, Bell, Check, CheckCircle2, Clock, Copy, Download, ExternalLink, FileText, Globe,
+  KeyRound, LayoutDashboard, Link2, Lock, LogOut, MessagesSquare, Pencil, Plus, Radio, RadioTower, RefreshCw, Rocket, Save,
   Search, Send, Settings, ShieldCheck, SlidersHorizontal, Trash2, Upload, UserPlus, Users, Wifi, X,
 } from 'lucide-react';
 import {
   api, copyText, errMessage, fetchCaptcha, formatSize, formatTime, getToken, randomPassword, setToken, toast, type ToastKind,
 } from './api';
+import { NetMonitorPage } from './pages/NetMonitorPage';
+import { SystemMessagesPage } from './pages/SystemMessagesPage';
 
-interface AdminInfo { id: string; username: string; }
+type AdminRole = 'super' | 'admin';
+interface AdminInfo { id: string; username: string; role?: AdminRole; displayName?: string; }
 
-type PageKey = 'overview' | 'users' | 'versions' | 'features' | 'chat' | 'audit' | 'settings';
+type PageKey = 'overview' | 'users' | 'net' | 'messages' | 'versions' | 'features' | 'chat' | 'audit' | 'settings';
 
-const NAV: Array<{ key: PageKey; label: string; title: string; subtitle: string; icon: any }> = [
-  { key: 'overview', label: '概览', title: '运行概览', subtitle: '账户、对话、版本与系统状态一览', icon: LayoutDashboard },
-  { key: 'users', label: '账户管理', title: '账户管理', subtitle: '新增账户、封禁/解封、重置密码；账户 ID 用于添加好友', icon: Users },
-  { key: 'versions', label: '版本发布', title: '版本发布', subtitle: '发布 Android / iOS / 桌面端版本，客户端会自动检查最新版本', icon: Rocket },
-  { key: 'features', label: '功能管理', title: '功能管理', subtitle: '控制客户端模块开关、维护模式与全站公告', icon: SlidersHorizontal },
-  { key: 'chat', label: '聊天审计', title: '聊天审计', subtitle: '仅管理员可见：查看用户之间的聊天记录（内容留存在服务器）', icon: MessagesSquare },
-  { key: 'audit', label: '操作日志', title: '操作日志', subtitle: '管理员与用户的关键操作审计记录', icon: FileText },
-  { key: 'settings', label: '系统设置', title: '系统设置', subtitle: '管理员密码与部署信息', icon: Settings },
+type AdminNavItem = { key: PageKey; label: string; title: string; subtitle: string; icon: any; roles: AdminRole[] };
+
+const NAV: AdminNavItem[] = [
+  { key: 'overview', label: '概览', title: '运行概览', subtitle: '账户、对话、版本与系统状态一览', icon: LayoutDashboard, roles: ['super'] },
+  { key: 'users', label: '账户管理', title: '账户管理', subtitle: '新增账户、设置账号标签、封禁/解封、重置密码；账户 ID 用于添加好友', icon: Users, roles: ['super', 'admin'] },
+  { key: 'net', label: '台网点名', title: '台网点名监控', subtitle: '查看中继台专用账户的点名场次和登记情况', icon: RadioTower, roles: ['super', 'admin'] },
+  { key: 'messages', label: '系统消息', title: '系统消息', subtitle: '向全体成员或指定成员发送系统通知', icon: Bell, roles: ['super', 'admin'] },
+  { key: 'versions', label: '版本发布', title: '版本发布', subtitle: '发布 Android / iOS / 桌面端版本，客户端会自动检查最新版本', icon: Rocket, roles: ['super'] },
+  { key: 'features', label: '功能管理', title: '功能管理', subtitle: '控制客户端模块开关、维护模式与全站公告', icon: SlidersHorizontal, roles: ['super'] },
+  { key: 'chat', label: '聊天审计', title: '聊天审计', subtitle: '仅超级管理员可见：查看用户之间的聊天记录（内容留存在服务器）', icon: MessagesSquare, roles: ['super'] },
+  { key: 'audit', label: '操作日志', title: '操作日志', subtitle: '管理员与用户的关键操作审计记录', icon: FileText, roles: ['super'] },
+  { key: 'settings', label: '系统设置', title: '系统设置', subtitle: '管理员密码与部署信息', icon: Settings, roles: ['super'] },
 ];
+
+const ROLE_LABELS: Record<string, string> = {
+  super: '超级管理员', admin: '普通管理员', relay: '中继台专用账户', member: '普通成员',
+};
+
+function defaultPageFor(role: AdminRole | undefined): PageKey {
+  return role === 'admin' ? 'users' : 'overview';
+}
+
+function attachmentSummary(attachment: any): string {
+  if (!attachment) return '';
+  if (attachment.kind === 'sticker') return `[表情] ${attachment.label || attachment.stickerId || ''}`;
+  if (attachment.kind === 'image') return `[图片] ${attachment.name || ''}`;
+  if (attachment.kind === 'file') return `[文件] ${attachment.name || ''}`;
+  return '[附件]';
+}
 
 const PLATFORM_LABELS: Record<string, string> = {
   android: 'Android', ios: 'iOS', windows: 'Windows', macos: 'macOS', linux: 'Linux',
@@ -37,6 +60,9 @@ const ACTION_LABELS: Record<string, string> = {
   'admin.version.delete': '删除版本',
   'admin.settings.update': '更新功能设置',
   'admin.settings': '更新功能设置',
+  'admin.system_message.send': '发送系统消息',
+  'user.net_session.create': '新建点名场次',
+  'user.net_session.complete': '完成点名场次',
   'user.password.change': '用户修改密码',
   'integration.configure': '配置平台集成',
   'integration.delete': '删除平台集成',
@@ -198,7 +224,7 @@ function LoginPage({ onLogin }: { onLogin: (admin: AdminInfo) => void }) {
       <section className="login-panel">
         <form className="login-card" onSubmit={submit}>
           <h2>管理员登录</h2>
-          <p className="sub">请输入服务器生成的初始管理员账户，或你后来修改的账户密码。</p>
+          <p className="sub">请输入服务器生成的超级管理员账户，或已被设为“普通管理员”的账户密码。</p>
           {error && <div className="form-error">{error}</div>}
           <div className="field">
             <label htmlFor="admin-user">管理员账户</label>
@@ -259,6 +285,8 @@ function OverviewPage({ admin, onNavigate }: { admin: AdminInfo; onNavigate: (p:
     { label: '已封禁', value: data.counts.bannedUsers, icon: Ban, sub: '封禁会立即吊销会话', cls: data.counts.bannedUsers ? 'danger' : '' },
     { label: '聊天消息', value: data.counts.messages, icon: MessagesSquare, sub: `对话 ${data.counts.conversations} 组`, cls: '' },
     { label: '待处理好友请求', value: data.counts.pendingFriendRequests, icon: UserPlus, sub: '由用户自行接受/拒绝', cls: data.counts.pendingFriendRequests ? 'warn' : '' },
+    { label: '进行中台网点名', value: data.counts.activeNetSessions, icon: RadioTower, sub: '管理员可在后台查看登记', cls: data.counts.activeNetSessions ? 'warn' : '' },
+    { label: '系统消息', value: data.counts.systemMessages, icon: Bell, sub: '已发送消息条数', cls: '' },
     { label: '已发布版本', value: data.counts.publishedVersions, icon: Rocket, sub: `共 ${data.counts.versions} 个版本记录`, cls: '' },
   ] : [];
 
@@ -313,6 +341,8 @@ function OverviewPage({ admin, onNavigate }: { admin: AdminInfo; onNavigate: (p:
                 <div className="card-title"><h3>快捷入口</h3></div>
                 <div className="overview-list">
                   <button className="nav-item" onClick={() => onNavigate('users')} style={{ border: '1px solid var(--line)', borderRadius: 11 }}><UserPlus size={15} />新增账户 <span className="nav-count">→</span></button>
+                  <button className="nav-item" onClick={() => onNavigate('net')} style={{ border: '1px solid var(--line)', borderRadius: 11 }}><RadioTower size={15} />查看台网点名 <span className="nav-count">→</span></button>
+                  <button className="nav-item" onClick={() => onNavigate('messages')} style={{ border: '1px solid var(--line)', borderRadius: 11 }}><Bell size={15} />发送系统消息 <span className="nav-count">→</span></button>
                   <button className="nav-item" onClick={() => onNavigate('versions')} style={{ border: '1px solid var(--line)', borderRadius: 11 }}><Rocket size={15} />发布新版本 <span className="nav-count">→</span></button>
                   <button className="nav-item" onClick={() => onNavigate('chat')} style={{ border: '1px solid var(--line)', borderRadius: 11 }}><MessagesSquare size={15} />查看聊天记录 <span className="nav-count">→</span></button>
                 </div>
@@ -337,6 +367,7 @@ function OverviewPage({ admin, onNavigate }: { admin: AdminInfo; onNavigate: (p:
 
 interface AdminUser {
   id: string; username: string; displayName: string; callsign: string; status: 'active' | 'banned';
+  role: 'member' | 'relay' | 'admin';
   note: string; createdAt: string; bannedAt?: string | null; bannedReason?: string | null; lastLoginAt?: string | null; online?: boolean;
 }
 
@@ -347,17 +378,20 @@ type UserModal =
   | { type: 'ban'; user: AdminUser; reason: string }
   | { type: 'created'; user: AdminUser; password: string; username: string };
 
-function UsersPage() {
+function UsersPage({ admin }: { admin: AdminInfo }) {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [online, setOnline] = useState(0);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [modal, setModal] = useState<UserModal | null>(null);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState('');
-  const [form, setForm] = useState({ username: '', displayName: '', callsign: '', note: '', password: '' });
+  const [form, setForm] = useState({ username: '', displayName: '', callsign: '', note: '', password: '', role: 'member' as 'member' | 'relay' | 'admin' });
+
+  const assignableRoles: Array<'member' | 'relay' | 'admin'> = admin.role === 'super' ? ['member', 'relay', 'admin'] : ['member', 'relay'];
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
@@ -366,20 +400,21 @@ function UsersPage() {
       const params = new URLSearchParams();
       if (query.trim()) params.set('query', query.trim());
       if (status) params.set('status', status);
+      if (roleFilter) params.set('role', roleFilter);
       const res = await api(`/api/admin/users${params.toString() ? `?${params.toString()}` : ''}`);
       setUsers(res.users);
       setOnline(res.online);
     } catch (err) { setError(errMessage(err)); }
     finally { setLoading(false); }
-  }, [query, status]);
+  }, [query, status, roleFilter]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void load(); }, query ? 280 : 0);
     return () => window.clearTimeout(timer);
   }, [load, query]);
 
-  const openCreate = () => { setForm({ username: '', displayName: '', callsign: '', note: '', password: '' }); setFormError(''); setModal({ type: 'create' }); };
-  const openEdit = (user: AdminUser) => { setForm({ username: user.username, displayName: user.displayName, callsign: user.callsign, note: user.note, password: '' }); setFormError(''); setModal({ type: 'edit', user }); };
+  const openCreate = () => { setForm({ username: '', displayName: '', callsign: '', note: '', password: '', role: 'member' }); setFormError(''); setModal({ type: 'create' }); };
+  const openEdit = (user: AdminUser) => { setForm({ username: user.username, displayName: user.displayName, callsign: user.callsign, note: user.note, password: '', role: user.role || 'member' }); setFormError(''); setModal({ type: 'edit', user }); };
   const openBan = (user: AdminUser) => { setFormError(''); setModal({ type: 'ban', user, reason: '违反平台使用规定' }); };
   const openReset = (user: AdminUser) => { setFormError(''); setModal({ type: 'reset', user, password: randomPassword(14) }); };
 
@@ -387,7 +422,7 @@ function UsersPage() {
     if (form.password && form.password.length < 8) { setFormError('密码长度至少 8 位（留空将由服务器生成随机密码）'); return; }
     setBusy(true); setFormError('');
     try {
-      const res = await api('/api/admin/users', { method: 'POST', body: { username: form.username.trim() || undefined, displayName: form.displayName.trim() || undefined, callsign: form.callsign.trim() || undefined, note: form.note.trim() || undefined, password: form.password || undefined } });
+      const res = await api('/api/admin/users', { method: 'POST', body: { username: form.username.trim() || undefined, displayName: form.displayName.trim() || undefined, callsign: form.callsign.trim() || undefined, note: form.note.trim() || undefined, password: form.password || undefined, role: form.role } });
       const username = res.user.username;
       const password = res.generatedPassword || form.password;
       setModal({ type: 'created', user: res.user, password, username });
@@ -402,7 +437,7 @@ function UsersPage() {
     if (!form.displayName.trim()) { setFormError('显示名称不能为空'); return; }
     setBusy(true); setFormError('');
     try {
-      await api(`/api/admin/users/${modal.user.id}`, { method: 'PATCH', body: { displayName: form.displayName.trim(), callsign: form.callsign.trim(), note: form.note.trim() } });
+      await api(`/api/admin/users/${modal.user.id}`, { method: 'PATCH', body: { displayName: form.displayName.trim(), callsign: form.callsign.trim(), note: form.note.trim(), role: form.role } });
       toast('账户资料已更新', 'ok');
       setModal(null);
       void load(true);
@@ -457,6 +492,12 @@ function UsersPage() {
       <div className="field"><label>登录名 <span className="hint-line">留空则自动生成（字母开头，3–24 位）</span></label><input className="input" placeholder="例如 alice（可留空）" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></div>
       <div className="field"><label>显示名称 <span className="hint-line">留空时默认使用登录名</span></label><input className="input" placeholder="例如 张三 / BA4IIT" value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} /></div>
       <div className="field"><label>呼号 <span className="hint-line">可选，用于展示</span></label><input className="input" placeholder="例如 BA4IIT" value={form.callsign} onChange={(e) => setForm({ ...form, callsign: e.target.value.replace(/\s+/g, '').toUpperCase() })} /></div>
+      <div className="field">
+        <label>账号标签 <span className="hint-line">只有“中继台专用账户”可以使用台网点名登记</span></label>
+        <select className="select" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as 'member' | 'relay' | 'admin' })}>
+          {assignableRoles.map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
+        </select>
+      </div>
       <div className="field"><label>初始密码 <span className="hint-line">留空则由服务器生成 14 位随机密码</span></label><input className="input" type="text" placeholder="至少 8 位（推荐留空自动生成）" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="new-password" /></div>
       <div className="field"><label>备注 <span className="hint-line">仅后台可见</span></label><input className="input" placeholder="例如 2026 年新会员 / 已缴费" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></div>
       <div className="warn-box"><AlertTriangle size={15} /><span>新增后会分配一个唯一的 8 位账户 ID；用户只能通过这个 ID 添加好友。请把登录名、密码和账户 ID 安全地交给用户。</span></div>
@@ -469,6 +510,12 @@ function UsersPage() {
       {formError && <div className="form-error">{formError}</div>}
       <div className="field"><label>显示名称</label><input className="input" value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} /></div>
       <div className="field"><label>呼号</label><input className="input" value={form.callsign} onChange={(e) => setForm({ ...form, callsign: e.target.value.replace(/\s+/g, '').toUpperCase() })} /></div>
+      <div className="field">
+        <label>账号标签 <span className="hint-line">普通管理员可设置成员/中继账户；普通管理员账户只能由超级管理员设置</span></label>
+        <select className="select" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as 'member' | 'relay' | 'admin' })}>
+          {Array.from(new Set([...assignableRoles, form.role])).map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
+        </select>
+      </div>
       <div className="field"><label>备注</label><textarea className="textarea" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></div>
     </Modal>
   );
@@ -511,7 +558,7 @@ function UsersPage() {
   return (
     <>
       <div className="topbar">
-        <div><h1>账户管理</h1><p>共 {users.length} 个账户匹配当前筛选 · {online} 人在线。账户 ID 是唯一的，用户只能通过 ID 添加好友。</p></div>
+        <div><h1>账户管理</h1><p>共 {users.length} 个账户匹配当前筛选 · {online} 人在线。账户 ID 是唯一的，用户只能通过 ID 添加好友。超级管理员为系统构建时生成的唯一账户；普通管理员不能管理其他管理员账户。</p></div>
         <div className="top-actions"><button className="btn" onClick={() => void load(true)}><RefreshCw size={14} />刷新</button><button className="btn primary" onClick={openCreate}><Plus size={15} />新增账户</button></div>
       </div>
       {error && <div className="form-error">{error}</div>}
@@ -520,19 +567,28 @@ function UsersPage() {
         <select className="select" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">全部状态</option><option value="active">正常</option><option value="banned">已封禁</option>
         </select>
+        <select className="select" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+          <option value="">全部标签</option>
+          <option value="member">普通成员</option>
+          <option value="relay">中继台专用账户</option>
+          <option value="admin">普通管理员</option>
+        </select>
       </div>
       <div className="table-wrap">
         {loading && users.length === 0 ? <Spinner /> : users.length === 0 ? (
           <div className="empty"><strong>没有找到账户</strong><small>调整搜索条件，或点击右上角“新增账户”。</small></div>
         ) : (
           <table className="table">
-            <thead><tr><th>账户 ID</th><th>用户</th><th>呼号</th><th>状态</th><th>最近登录</th><th>创建时间</th><th>操作</th></tr></thead>
+            <thead><tr><th>账户 ID</th><th>用户</th><th>呼号</th><th>账号标签</th><th>状态</th><th>最近登录</th><th>创建时间</th><th>操作</th></tr></thead>
             <tbody>
-              {users.map((u) => (
+              {users.map((u) => {
+                const canManage = admin.role === 'super' || u.role !== 'admin';
+                return (
                 <tr key={u.id}>
                   <td><div className="btn-row" style={{ gap: 4 }}><span className="id-cell">{u.id}</span><button className="icon-btn" style={{ width: 26, height: 26 }} title="复制账户 ID" onClick={() => void copyText(u.id).then(() => toast('已复制账户 ID', 'ok'))}><Copy size={12} /></button></div></td>
                   <td><strong style={{ fontWeight: 600 }}>{u.displayName}</strong><div className="faint small">@{u.username}{u.note ? ` · ${u.note}` : ''}</div></td>
                   <td><span className="mono">{u.callsign || '—'}</span></td>
+                  <td><span className={`badge role-badge ${u.role === 'admin' ? 'amber' : u.role === 'relay' ? 'blue' : 'green'}`}>{ROLE_LABELS[u.role || 'member'] || '普通成员'}</span></td>
                   <td>
                     <div className="btn-row" style={{ gap: 5 }}>
                       {u.status === 'active' ? <span className="badge green"><span className="dot" />正常</span> : <span className="badge red"><span className="dot" />已封禁</span>}
@@ -543,16 +599,19 @@ function UsersPage() {
                   <td className="faint small">{formatTime(u.lastLoginAt)}</td>
                   <td className="faint small">{formatTime(u.createdAt)}</td>
                   <td>
-                    <div className="actions">
-                      <button className="btn small" title="编辑资料" onClick={() => openEdit(u)}><Pencil size={12} />编辑</button>
-                      <button className="btn small" title="重置密码" onClick={() => openReset(u)}><KeyRound size={12} />重置密码</button>
-                      {u.status === 'active'
-                        ? <button className="btn small danger" title="封禁账户" onClick={() => openBan(u)}><Ban size={12} />封禁</button>
-                        : <button className="btn small" title="解除封禁" onClick={() => void unban(u)}><Check size={12} />解封</button>}
-                    </div>
+                    {canManage ? (
+                      <div className="actions">
+                        <button className="btn small" title="编辑资料" onClick={() => openEdit(u)}><Pencil size={12} />编辑</button>
+                        <button className="btn small" title="重置密码" onClick={() => openReset(u)}><KeyRound size={12} />重置密码</button>
+                        {u.status === 'active'
+                          ? <button className="btn small danger" title="封禁账户" onClick={() => openBan(u)}><Ban size={12} />封禁</button>
+                          : <button className="btn small" title="解除封禁" onClick={() => void unban(u)}><Check size={12} />解封</button>}
+                      </div>
+                    ) : <span className="faint small">仅超级管理员可管理</span>}
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         )}
@@ -890,7 +949,7 @@ function ChatAuditPage() {
             ) : conversations.map((c) => (
               <button key={c.id} className={`chat-item ${selected?.id === c.id ? 'active' : ''}`} onClick={() => selectConversation(c)}>
                 <div className="top"><span className="names">{c.userA.displayName} ↔ {c.userB.displayName}</span><span className="time">{formatTime(c.lastMessage?.createdAt)}</span></div>
-                <div className="preview">{c.lastMessage ? `${c.lastMessage.fromId === c.userA.id ? c.userA.displayName : c.userB.displayName}: ${c.lastMessage.body}` : '（无消息）'}</div>
+                <div className="preview">{c.lastMessage ? `${c.lastMessage.fromId === c.userA.id ? c.userA.displayName : c.userB.displayName}: ${c.lastMessage.body || attachmentSummary(c.lastMessage.attachment)}` : '（无消息）'}</div>
                 <div className="faint small" style={{ marginTop: 4 }}>{c.userA.id} · {c.userB.id} · {c.messageCount} 条</div>
               </button>
             ))}
@@ -912,7 +971,7 @@ function ChatAuditPage() {
                   return (
                     <div key={m.id} className={`msg-row ${fromA ? '' : 'right'}`}>
                       <div className="msg-meta">{sender.displayName}（ID {sender.id}） · {formatTime(m.createdAt)}{m.readAt ? ' · 已读' : ' · 未读'}</div>
-                      <div className="msg-bubble">{m.body}</div>
+                      <div className="msg-bubble">{m.body || attachmentSummary(m.attachment)}</div>
                     </div>
                   );
                 })}
@@ -1069,9 +1128,10 @@ function App() {
     return <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}><Spinner label="正在验证管理员会话…" /></div>;
   }
   if (!admin) {
-    return (<><LoginPage onLogin={(a) => { setAdmin(a); setPage('overview'); }} /><ToastHost /></>);
+    return (<><LoginPage onLogin={(a) => { setAdmin(a); setPage(defaultPageFor(a.role)); }} /><ToastHost /></>);
   }
-  const nav = NAV.find((n) => n.key === page) || NAV[0];
+  const allowedNav = NAV.filter((item) => item.roles.includes(admin.role || 'super'));
+  const currentPage = allowedNav.some((n) => n.key === page) ? page : defaultPageFor(admin.role);
   return (
     <>
       <div className="shell">
@@ -1082,8 +1142,8 @@ function App() {
           </div>
           <nav className="nav">
             <div className="nav-label">管理</div>
-            {NAV.map((item) => (
-              <button key={item.key} className={`nav-item ${page === item.key ? 'active' : ''}`} onClick={() => setPage(item.key)}>
+            {allowedNav.map((item) => (
+              <button key={item.key} className={`nav-item ${currentPage === item.key ? 'active' : ''}`} onClick={() => setPage(item.key)}>
                 <item.icon size={16} /><span>{item.label}</span>
               </button>
             ))}
@@ -1093,19 +1153,21 @@ function App() {
             <a className="side-link" href="/" target="_blank" rel="noreferrer"><Download size={14} />下载首页 <ExternalLink size={12} style={{ marginLeft: 'auto' }} /></a>
             <div className="admin-chip">
               <div className="avatar">管</div>
-              <div className="who" style={{ flex: 1 }}><strong>{admin.username}</strong><small>管理员</small></div>
+              <div className="who" style={{ flex: 1 }}><strong>{admin.username}</strong><small>{ROLE_LABELS[admin.role || 'super']}</small></div>
               <button className="icon-btn" title="退出登录" onClick={() => void logout()} disabled={loggingOut}><LogOut size={15} /></button>
             </div>
           </div>
         </aside>
         <main className="main">
-          {page === 'overview' && <OverviewPage admin={admin} onNavigate={setPage} />}
-          {page === 'users' && <UsersPage />}
-          {page === 'versions' && <VersionsPage />}
-          {page === 'features' && <FeaturesPage />}
-          {page === 'chat' && <ChatAuditPage />}
-          {page === 'audit' && <AuditPage />}
-          {page === 'settings' && <SettingsPage admin={admin} />}
+          {currentPage === 'overview' && <OverviewPage admin={admin} onNavigate={setPage} />}
+          {currentPage === 'users' && <UsersPage admin={admin} />}
+          {currentPage === 'net' && <NetMonitorPage />}
+          {currentPage === 'messages' && <SystemMessagesPage />}
+          {currentPage === 'versions' && <VersionsPage />}
+          {currentPage === 'features' && <FeaturesPage />}
+          {currentPage === 'chat' && <ChatAuditPage />}
+          {currentPage === 'audit' && <AuditPage />}
+          {currentPage === 'settings' && <SettingsPage admin={admin} />}
         </main>
       </div>
       <ToastHost />

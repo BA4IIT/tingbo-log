@@ -147,11 +147,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [handleUnauthorized, setSession]);
 
-  // Periodically refresh features/announcement while online.
+  // Periodically refresh features/announcement/role while online, and when returning to the app.
   useEffect(() => {
     if (!session || !online) return;
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refreshSession(); }, 5 * 60 * 1000);
-    return () => window.clearInterval(timer);
+    const onVisible = () => { if (document.visibilityState === 'visible') void refreshSession(); };
+    const onFocus = () => { void refreshSession(); };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [session?.token, session?.serverUrl, online, refreshSession]);
 
   const signIn = useCallback(async (serverUrlInput: string, username: string, password: string, captchaId: string, captchaAnswer: string): Promise<Session> => {

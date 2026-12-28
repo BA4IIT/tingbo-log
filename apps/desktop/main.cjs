@@ -10,7 +10,7 @@ const { spawn } = require('node:child_process');
 
 const pkg = require('./package.json');
 const APP_NAME = '听波日志';
-const APP_VERSION = pkg.version || '1.0.0';
+const APP_VERSION = pkg.version || '1.1.0';
 const REPO_URL = 'https://github.com/BA4IIT/tingbo-log';
 const SENSITIVE_STORAGE_KEY = /^tingbo\.session(?:\.|$)/;
 

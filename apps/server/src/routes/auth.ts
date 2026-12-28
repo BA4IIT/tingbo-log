@@ -96,9 +96,9 @@ export function createAuthRouter(ctx: AppContext): Router {
       return;
     }
     ctx.db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').run(hashPassword(next), new Date().toISOString(), user.id);
-    // Keep the current session, revoke all other sessions.
+    // Keep the current session, revoke all other sessions including any normal-admin console sessions.
     const currentHash = res.locals.session.token_hash;
-    ctx.db.prepare('DELETE FROM sessions WHERE kind = ? AND subject_id = ? AND token_hash != ?').run('user', user.id, currentHash);
+    ctx.db.prepare("DELETE FROM sessions WHERE kind IN ('user', 'subadmin') AND subject_id = ? AND token_hash != ?").run(user.id, currentHash);
     audit(ctx.db, 'user', user.id, 'user.password.change', null, getClientIp(req));
     res.json({ ok: true, message: '密码已修改，其他设备上的登录已失效' });
   });
@@ -129,19 +129,39 @@ export function createAuthRouter(ctx: AppContext): Router {
       return;
     }
     const admin = ctx.db.prepare('SELECT * FROM admins WHERE id = 1').get() as unknown as AdminRow | undefined;
-    const ok = admin && admin.username.toLowerCase() === username.toLowerCase() && verifyPassword(password, admin.password_hash);
-    if (!admin || !ok) {
+    const adminOk = admin && admin.username.toLowerCase() === username.toLowerCase() && verifyPassword(password, admin.password_hash);
+    if (admin && adminOk) {
+      ctx.limiter.reset(limiterKey);
+      const session = createSession(ctx, 'admin', String(admin.id), ADMIN_SESSION_TTL_MS, req);
+      audit(ctx.db, 'admin', admin.username, 'admin.login', { role: 'super' }, ip);
+      res.json({
+        token: session.token,
+        expiresAt: session.expiresAt,
+        admin: { id: String(admin.id), username: admin.username, role: 'super' },
+      });
+      return;
+    }
+
+    // User accounts promoted to 普通管理员 can also log into the admin console.
+    const subadmin = ctx.db.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE AND role = ?').get(username, 'admin') as unknown as UserRow | undefined;
+    const subadminOk = subadmin && verifyPassword(password, subadmin.password_hash);
+    if (!subadmin || !subadminOk) {
       ctx.limiter.fail(limiterKey);
       res.status(401).json({ error: 'invalid_credentials', message: '管理员账户或密码错误' });
       return;
     }
+    if (subadmin.status !== 'active') {
+      ctx.limiter.fail(limiterKey);
+      res.status(403).json({ error: 'account_banned', message: subadmin.banned_reason ? `账户已被封禁：${subadmin.banned_reason}` : '账户已被封禁' });
+      return;
+    }
     ctx.limiter.reset(limiterKey);
-    const session = createSession(ctx, 'admin', String(admin.id), ADMIN_SESSION_TTL_MS, req);
-    audit(ctx.db, 'admin', admin.username, 'admin.login', null, ip);
+    const session = createSession(ctx, 'subadmin', subadmin.id, ADMIN_SESSION_TTL_MS, req);
+    audit(ctx.db, 'admin', subadmin.username, 'admin.login', { role: 'admin' }, ip);
     res.json({
       token: session.token,
       expiresAt: session.expiresAt,
-      admin: { id: String(admin.id), username: admin.username },
+      admin: { id: subadmin.id, username: subadmin.username, role: 'admin', displayName: subadmin.display_name || subadmin.username },
     });
   });
 
@@ -153,7 +173,7 @@ export function createAuthRouter(ctx: AppContext): Router {
 
   router.get('/admin/me', adminAuth, (req, res) => {
     const admin = requireAdmin(res);
-    res.json({ admin: { id: String(admin.id), username: admin.username } });
+    res.json({ admin: { id: String(admin.id), username: admin.username, role: admin.role, displayName: admin.display_name || admin.username } });
   });
 
   router.post('/admin/me/password', adminAuth, (req, res) => {
@@ -168,10 +188,16 @@ export function createAuthRouter(ctx: AppContext): Router {
       res.status(400).json({ error: 'weak_password', message: '新密码长度需为 8–128 位' });
       return;
     }
-    ctx.db.prepare('UPDATE admins SET password_hash = ?, updated_at = ? WHERE id = 1').run(hashPassword(next), new Date().toISOString());
     const currentHash = res.locals.session.token_hash;
-    ctx.db.prepare('DELETE FROM sessions WHERE kind = ? AND subject_id = ? AND token_hash != ?').run('admin', String(admin.id), currentHash);
-    audit(ctx.db, 'admin', admin.username, 'admin.password.change', null, getClientIp(req));
+    if (admin.role === 'super') {
+      ctx.db.prepare('UPDATE admins SET password_hash = ?, updated_at = ? WHERE id = 1').run(hashPassword(next), new Date().toISOString());
+      ctx.db.prepare('DELETE FROM sessions WHERE kind = ? AND subject_id = ? AND token_hash != ?').run('admin', String(admin.id), currentHash);
+    } else {
+      ctx.db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').run(hashPassword(next), new Date().toISOString(), admin.id);
+      // A normal admin's client and console sessions are both tied to this password.
+      ctx.db.prepare("DELETE FROM sessions WHERE kind IN ('user', 'subadmin') AND subject_id = ? AND token_hash != ?").run(admin.id, currentHash);
+    }
+    audit(ctx.db, 'admin', admin.username, 'admin.password.change', { role: admin.role }, getClientIp(req));
     res.json({ ok: true, message: '管理员密码已修改' });
   });
 

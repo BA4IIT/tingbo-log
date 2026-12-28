@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { newId } from '@tingbo/core';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { CHAT_STICKERS, findSticker, newId } from '@tingbo/core';
 import {
-  AlertTriangle, ArrowLeft, Check, Copy, MessageCircle, MessagesSquare, RefreshCw, Search, Send, UserMinus, UserPlus, Wifi, WifiOff, X,
+  AlertTriangle, ArrowLeft, Check, Copy, Download, FileText, Image as ImageIcon, MessageCircle, MessagesSquare, Paperclip, RefreshCw, Search, Send, Sticker, UserMinus, UserPlus, Wifi, WifiOff, X,
 } from 'lucide-react';
-import { featureEnabled, errorText, wsUrl } from '../api';
+import { featureEnabled, errorText, wsUrl, type ChatAttachment } from '../api';
 import { useAuth } from '../state';
+import { saveFile } from '../platform';
 import { ConfirmModal, EmptyState, Spinner, copyText, formatLocalTime, notify } from '../ui';
 
 interface FriendUser {
   id: string; username?: string; displayName: string; callsign?: string; status?: string; online?: boolean;
-  lastMessage?: { id: number; body: string; createdAt: string; fromId: string } | null;
+  lastMessage?: { id: number; body: string; createdAt: string; fromId: string; attachment?: ChatAttachment | null } | null;
   lastMessageAt?: string | null; unread?: number;
 }
 
@@ -18,7 +19,8 @@ interface FriendRequest {
 }
 
 interface ChatMessage {
-  id: number; clientId?: string | null; fromId: string; toId: string; body: string; createdAt: string; readAt?: string | null;
+  id: number; clientId?: string | null; fromId: string; toId: string; body: string;
+  attachment?: ChatAttachment | null; createdAt: string; readAt?: string | null;
 }
 
 interface FriendsPayload { friends: FriendUser[]; incoming: FriendRequest[]; outgoing: FriendRequest[]; }
@@ -31,6 +33,90 @@ interface LookupResult {
 function appendUnique(list: ChatMessage[], msg: ChatMessage): ChatMessage[] {
   if (list.some((m) => m.id === msg.id)) return list;
   return [...list, msg].sort((a, b) => a.id - b.id);
+}
+
+function formatBytes(bytes?: number): string {
+  if (!bytes && bytes !== 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function MessageAttachment({ attachment }: { attachment: ChatAttachment }) {
+  const { api } = useAuth();
+  const [imageUrl, setImageUrl] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [downloadBusy, setDownloadBusy] = useState(false);
+
+  useEffect(() => {
+    if (attachment.kind !== 'image' || !attachment.id || !api) return;
+    let objectUrl = '';
+    let cancelled = false;
+    setLoadError('');
+    setImageUrl('');
+    api.getBlob(`/api/chat/attachments/${encodeURIComponent(attachment.id)}`)
+      .then((blob) => {
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setImageUrl(objectUrl);
+      })
+      .catch((err) => { if (!cancelled) setLoadError(errorText(err)); });
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [attachment.kind, attachment.id, api]);
+
+  const download = async () => {
+    if (!api || !attachment.id || downloadBusy) return;
+    setDownloadBusy(true);
+    try {
+      const blob = await api.getBlob(`/api/chat/attachments/${encodeURIComponent(attachment.id)}`);
+      const result = await saveFile(attachment.name || 'chat-file', blob, attachment.mime || 'application/octet-stream');
+      if (result.ok) notify(result.message || '文件已保存', 'ok');
+      else if (!result.canceled) notify(result.message || '保存失败', 'err');
+    } catch (err) {
+      notify(errorText(err), 'err');
+    } finally {
+      setDownloadBusy(false);
+    }
+  };
+
+  if (attachment.kind === 'sticker') {
+    const definition = findSticker(attachment.stickerId);
+    return (
+      <div className="chat-sticker">
+        {definition ? <img src={definition.file} alt={definition.label} loading="lazy" /> : <span className="faint small">[表情] {attachment.label || attachment.stickerId}</span>}
+      </div>
+    );
+  }
+
+  if (attachment.kind === 'image') {
+    return (
+      <div className="chat-image-wrap">
+        {imageUrl ? (
+          <img className="chat-image" src={imageUrl} alt={attachment.name || '图片'} loading="lazy" />
+        ) : (
+          <div className="chat-image-placeholder">{loadError ? '图片加载失败' : '正在加载图片…'}</div>
+        )}
+        <div className="chat-attachment-actions">
+          <span className="faint tiny">{attachment.name || '图片'}{attachment.size ? ` · ${formatBytes(attachment.size)}` : ''}</span>
+          <button className="icon-btn sm" title="下载图片" disabled={downloadBusy} onClick={() => void download()}><Download size={14} /></button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="chat-file-card">
+      <div className="chat-file-icon"><FileText size={22} /></div>
+      <div className="chat-file-info">
+        <strong title={attachment.name}>{attachment.name || '文件'}</strong>
+        <span className="faint small">{formatBytes(attachment.size) || '文件'}</span>
+      </div>
+      <button className="btn sm" disabled={downloadBusy} onClick={() => void download()}><Download size={14} />{downloadBusy ? '准备中…' : '下载'}</button>
+    </div>
+  );
 }
 
 export function ChatPage() {
@@ -51,6 +137,10 @@ export function ChatPage() {
   const [requestBusy, setRequestBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadLabel, setUploadLabel] = useState('');
+  const [sendingSticker, setSendingSticker] = useState<string | null>(null);
+  const [stickerOpen, setStickerOpen] = useState(false);
 
   const selectedRef = useRef<FriendUser | null>(null);
   selectedRef.current = selectedFriend;
@@ -60,6 +150,8 @@ export function ChatPage() {
   wsConnectedRef.current = wsConnected;
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const draftInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
 
   const chatEnabled = featureEnabled(session?.features, 'chat');
 
@@ -111,6 +203,7 @@ export function ChatPage() {
     setSelectedFriend(friend);
     setMessages([]);
     setDraft('');
+    setStickerOpen(false);
     setFriendsData((prev) => ({ ...prev, friends: prev.friends.map((f) => (f.id === friend.id ? { ...f, unread: 0 } : f)) }));
     void loadMessages(friend.id);
   };
@@ -205,11 +298,12 @@ export function ChatPage() {
     const body = draft.trim();
     if (!body || sending) return;
     if (body.length > 2000) { notify('消息不能超过 2000 个字符', 'err'); return; }
+    const targetId = selectedFriend.id;
     setSending(true);
     try {
       const clientId = newId('msg');
-      const res = await api.post<{ message: ChatMessage }>('/api/chat/messages', { toId: selectedFriend.id, body, clientId });
-      setMessages((prev) => appendUnique(prev, res.message));
+      const res = await api.post<{ message: ChatMessage }>('/api/chat/messages', { toId: targetId, body, clientId });
+      if (selectedRef.current?.id === targetId) setMessages((prev) => appendUnique(prev, res.message));
       setDraft('');
       void refreshFriends(true);
       draftInputRef.current?.focus();
@@ -218,6 +312,58 @@ export function ChatPage() {
     } finally {
       setSending(false);
     }
+  };
+
+  const sendSticker = async (stickerId: string) => {
+    if (!api || !selectedFriend || !online || sendingSticker) return;
+    const targetId = selectedFriend.id;
+    setSendingSticker(stickerId);
+    try {
+      const res = await api.post<{ message: ChatMessage }>('/api/chat/messages', { toId: targetId, stickerId, clientId: newId('msg') });
+      if (selectedRef.current?.id === targetId) setMessages((prev) => appendUnique(prev, res.message));
+      setStickerOpen(false);
+      void refreshFriends(true);
+    } catch (err) {
+      notify(errorText(err), 'err');
+    } finally {
+      setSendingSticker(null);
+    }
+  };
+
+  const uploadAttachment = async (file: File, kind: 'file' | 'image') => {
+    if (!api || !selectedFriend || !online || uploading) return;
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      notify('文件不能超过 20 MB', 'err');
+      return;
+    }
+    const targetId = selectedFriend.id;
+    setUploading(true);
+    setUploadLabel(file.name);
+    setStickerOpen(false);
+    try {
+      const formData = new FormData();
+      formData.append('toId', targetId);
+      formData.append('kind', kind);
+      formData.append('clientId', newId('msg'));
+      formData.append('file', file);
+      const res = await api.request<{ message: ChatMessage }>('/api/chat/messages/attachment', {
+        method: 'POST', formData, timeoutMs: 120000,
+      });
+      if (selectedRef.current?.id === targetId) setMessages((prev) => appendUnique(prev, res.message));
+      void refreshFriends(true);
+    } catch (err) {
+      notify(errorText(err), 'err');
+    } finally {
+      setUploading(false);
+      setUploadLabel('');
+    }
+  };
+
+  const pickFile = (e: ChangeEvent<HTMLInputElement>, kind: 'file' | 'image') => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) void uploadAttachment(file, kind);
   };
 
   const doLookup = async () => {
@@ -400,7 +546,10 @@ export function ChatPage() {
                   const mine = m.fromId !== selectedFriend.id;
                   return (
                     <div className={`chat-msg ${mine ? 'mine' : 'theirs'}`} key={m.id}>
-                      <div className="chat-bubble">{m.body}</div>
+                      <div className={`chat-bubble ${m.attachment ? 'has-attachment' : ''} ${m.attachment?.kind === 'sticker' ? 'sticker-bubble' : ''}`}>
+                        {m.attachment && <MessageAttachment attachment={m.attachment} />}
+                        {m.body && <div className={m.attachment ? 'chat-caption' : undefined}>{m.body}</div>}
+                      </div>
                       <div className="chat-msg-meta">{mine ? '我' : selectedFriend.displayName} · {formatLocalTime(m.createdAt)}{mine && m.readAt ? ' · 已读' : ''}</div>
                     </div>
                   );
@@ -408,10 +557,32 @@ export function ChatPage() {
                 <div ref={messagesEndRef} />
               </div>
               <div className="chat-composer">
-                <textarea ref={draftInputRef} className="textarea" rows={2} placeholder={online ? `发送给 ${selectedFriend.displayName}…（Enter 发送，Shift+Enter 换行）` : '当前离线，恢复网络后可发送'} value={draft} maxLength={2000} disabled={!online} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !(e.nativeEvent as any).isComposing) { e.preventDefault(); void sendMessage(); } }} />
-                <div className="chat-composer-side">
-                  <button className="btn primary" disabled={!online || sending || !draft.trim()} onClick={() => void sendMessage()}><Send size={15} />{sending ? '发送中…' : '发送'}</button>
-                  <span className={`faint tiny ${draft.length > 1900 ? 'over-limit' : ''}`}>{draft.length}/2000</span>
+                {stickerOpen && (
+                  <div className="sticker-picker" role="dialog" aria-label="选择表情包">
+                    <div className="sticker-picker-head"><strong>表情包</strong><button className="icon-btn sm" title="关闭表情包" onClick={() => setStickerOpen(false)}><X size={14} /></button></div>
+                    <div className="sticker-grid">
+                      {CHAT_STICKERS.map((sticker) => (
+                        <button type="button" key={sticker.id} className="sticker-option" title={sticker.label} disabled={!online || Boolean(sendingSticker)} onClick={() => void sendSticker(sticker.id)}>
+                          <img src={sticker.file} alt={sticker.label} loading="lazy" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div className="chat-tools">
+                  <button type="button" className="icon-btn sm" title="发送文件（最大 20 MB）" aria-label="发送文件" disabled={!online || uploading || !selectedFriend} onClick={() => fileInputRef.current?.click()}><Paperclip size={17} /></button>
+                  <button type="button" className="icon-btn sm" title="发送图片（JPG/PNG/GIF/WebP/BMP）" aria-label="发送图片" disabled={!online || uploading || !selectedFriend} onClick={() => imageInputRef.current?.click()}><ImageIcon size={17} /></button>
+                  <button type="button" className={`icon-btn sm ${stickerOpen ? 'active' : ''}`} title="发送表情包" aria-label="发送表情包" disabled={!online || !selectedFriend} onClick={() => setStickerOpen((v) => !v)}><Sticker size={17} /></button>
+                  <input ref={fileInputRef} type="file" hidden onChange={(e) => pickFile(e, 'file')} />
+                  <input ref={imageInputRef} type="file" hidden accept="image/jpeg,image/png,image/gif,image/webp,image/bmp" onChange={(e) => pickFile(e, 'image')} />
+                  {uploading ? <span className="net-uploading"><span className="spinner" />正在上传 {uploadLabel || '文件'}…</span> : <span className="faint tiny">可发送文件、图片和表情包</span>}
+                </div>
+                <div className="chat-compose-row">
+                  <textarea ref={draftInputRef} className="textarea" rows={2} placeholder={online ? `发送给 ${selectedFriend.displayName}…（Enter 发送，Shift+Enter 换行）` : '当前离线，恢复网络后可发送'} value={draft} maxLength={2000} disabled={!online} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !(e.nativeEvent as any).isComposing) { e.preventDefault(); void sendMessage(); } }} />
+                  <div className="chat-composer-side">
+                    <button className="btn primary" disabled={!online || sending || !draft.trim()} onClick={() => void sendMessage()}><Send size={15} />{sending ? '发送中…' : '发送'}</button>
+                    <span className={`faint tiny ${draft.length > 1900 ? 'over-limit' : ''}`}>{draft.length}/2000</span>
+                  </div>
                 </div>
               </div>
             </>

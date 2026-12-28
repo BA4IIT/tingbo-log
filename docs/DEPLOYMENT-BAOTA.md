@@ -97,7 +97,7 @@ TB_MAX_UPLOAD_BYTES=524288000
 | `PORT` | `8787` | 服务端端口 |
 | `TB_DATA_DIR` | `apps/server/data` | SQLite、上传文件、密钥、初始管理员凭据文件所在目录 |
 | `TB_DB_PATH` | `<data>/tingbo.sqlite` | SQLite 数据库路径（通常无需单独设置） |
-| `TB_UPLOAD_DIR` | `<data>/uploads` | 版本发布包上传目录 |
+| `TB_UPLOAD_DIR` | `<data>/uploads` | 版本发布包与聊天附件目录（聊天附件在 `uploads/chat/`，单文件上限 20 MB） |
 | `TB_PUBLIC_URL` | 自动 | 对外访问地址，用于客户端下载链接与初始管理员文件中的后台地址，例如 `https://log.example.com` |
 | `TB_TRUST_PROXY` | `1` | 是否信任反向代理的 `X-Forwarded-*`；设为 `0` 关闭 |
 | `TB_MAX_UPLOAD_BYTES` | `524288000` | 上传版本包的最大字节数 |
@@ -198,10 +198,13 @@ node --env-file=/www/wwwroot/tingbo.env apps/server/dist/cli/reset-admin.js
 
 在管理后台完成：
 
-- **账户管理**：新增账户。系统会生成唯一 8 位账户 ID 与随机密码，并弹窗展示一次；请安全转交用户。
+- **账户管理**：新增账户，系统会生成唯一 8 位账户 ID 与随机密码，并弹窗展示一次；请安全转交用户。可为账户设置**普通成员 / 中继台专用账户 / 普通管理员**标签；**超级管理员**是唯一的内置后台账户，不能由用户账户获得。
+- **普通管理员**：将用户标签设为“普通管理员”后，该用户可用自己的登录名与密码登录 `/admin/`。普通管理员可管理普通成员与中继台专用账户、查看台网点名、发送系统消息；不能管理管理员账户，也不能进入概览、版本发布、功能开关、聊天审计、系统设置等超级管理员页面。普通管理员自己的密码可在客户端“设置”中修改。
+- **台网点名**：查看进行中/已完成的点名场次、中继参数、主控台与逐条登记明细，页面每 5 秒自动刷新。
+- **系统消息**：向全体正常成员或指定成员发送通知，并查看接收人数、已读人数。
 - **功能管理**：按需关闭/开启聊天、数字模式、QSL、奖项、云同步、ADIF 等功能；也可以发布公告、开启维护模式（维护模式阻止新的用户登录，但不影响管理员）。
 - **版本发布**：发布 Android APK / iOS IPA / Windows 安装包 / 其他平台版本，填写版本号、更新说明、下载地址（也可上传文件）。客户端会自动读取 `/api/app/latest` 并提示更新；iOS 推荐填写 App Store / TestFlight 链接。
-- **聊天审计**：查看好友之间的聊天记录（按需求，管理员需要能查看聊天内容）。
+- **聊天审计**（仅超级管理员）：查看好友之间的聊天记录与附件元数据。
 - **操作日志**：查看管理员敏感操作记录。
 
 健康检查：
@@ -278,8 +281,8 @@ location / {
 
 需要备份的只有 `TB_DATA_DIR`：
 
-- `tingbo.sqlite`（及运行时的 `-wal` / `-shm` 文件；其中 `user_workspaces` 表保存登录用户的服务器日志）
-- `uploads/`（版本发布包）
+- `tingbo.sqlite`（及运行时的 `-wal` / `-shm` 文件；其中 `user_workspaces` 表保存登录用户的服务器日志，新增了台网点名、系统消息、聊天附件等表）
+- `uploads/`（版本发布包 `releases/` 与聊天附件 `chat/`，聊天文件单件上限 20 MB）
 - 建议将 `tingbo.env` 也纳入安全备份（含初始管理员信息时尤其注意）
 
 **最稳妥**的做法是短暂停止服务后复制整个数据目录：
@@ -308,7 +311,9 @@ npm run build
 systemctl start tingbo-log
 ```
 
-升级服务端不会影响客户端本地日志与云端实例（Wavelog/Cloudlog）中的数据。启动新版本时会自动创建 `user_workspaces` 表（`CREATE TABLE IF NOT EXISTS`），不需要手工迁移。建议升级前备份 `TB_DATA_DIR`；如果构建后出现接口异常，可回退到上一提交并恢复数据目录。日志同步接口为 `GET/PUT /api/workspace`，使用用户的 Bearer 会话，只能访问自己的数据；每个账户在服务器上的日志副本是完整 JSON 快照并带单调递增修订号。
+升级服务端不会影响客户端本地日志与云端实例（Wavelog/Cloudlog）中的数据。启动新版本时会自动创建 `user_workspaces`、`chat_attachments`、`net_sessions`、`net_entries`、`system_messages`、`system_message_recipients` 等表，并为旧数据库补充 `users.role` 与 `messages.attachment_json` 列；不需要手工迁移。建议升级前备份 `TB_DATA_DIR`；如果构建后出现接口异常，可回退到上一提交并恢复数据目录。日志同步接口为 `GET/PUT /api/workspace`，使用用户的 Bearer 会话，只能访问自己的数据；每个账户在服务器上的日志副本是完整 JSON 快照并带单调递增修订号。
+
+> **从 v1.0.0 升级到 v1.1.0**：启动一次新服务端即可完成数据库列/表迁移。旧用户默认标签为“普通成员”；超级管理员原有账户保持不变，请登录后台把需要点名功能的账户设为“中继台专用账户”，把需要管理用户权限的账户设为“普通管理员”。聊天附件会写入 `TB_DATA_DIR/uploads/chat/`，请确认磁盘空间并纳入备份。
 
 ### 首次管理员重置（忘记密码时）
 

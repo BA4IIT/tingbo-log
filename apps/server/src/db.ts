@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS users (
   display_name TEXT NOT NULL DEFAULT '',
   callsign TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'active',
+  role TEXT NOT NULL DEFAULT 'member',
   note TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
@@ -81,12 +82,75 @@ CREATE TABLE IF NOT EXISTS messages (
   to_id TEXT NOT NULL,
   body TEXT NOT NULL,
   client_id TEXT,
+  attachment_json TEXT,
   created_at TEXT NOT NULL,
   read_at TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_client ON messages(from_id, client_id) WHERE client_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_messages_pair ON messages(from_id, to_id, id);
 CREATE INDEX IF NOT EXISTS idx_messages_to_read ON messages(to_id, read_at);
+
+CREATE TABLE IF NOT EXISTS chat_attachments (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL,
+  message_id INTEGER,
+  kind TEXT NOT NULL,
+  file_name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL DEFAULT 0,
+  stored_name TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_chat_attachments_owner ON chat_attachments(owner_id);
+CREATE INDEX IF NOT EXISTS idx_chat_attachments_message ON chat_attachments(message_id);
+
+CREATE TABLE IF NOT EXISTS net_sessions (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL,
+  relay_callsign TEXT NOT NULL,
+  control_ops_json TEXT NOT NULL DEFAULT '[]',
+  relay_params TEXT NOT NULL DEFAULT '',
+  start_time TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  end_time TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_net_sessions_owner ON net_sessions(owner_id, status, start_time);
+CREATE INDEX IF NOT EXISTS idx_net_sessions_status ON net_sessions(status, start_time);
+
+CREATE TABLE IF NOT EXISTS net_entries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT NOT NULL,
+  callsign TEXT NOT NULL,
+  qth TEXT NOT NULL DEFAULT '',
+  signal_report TEXT NOT NULL DEFAULT '',
+  equipment TEXT NOT NULL DEFAULT '',
+  antenna TEXT NOT NULL DEFAULT '',
+  power TEXT NOT NULL DEFAULT '',
+  logged_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_net_entries_session ON net_entries(session_id, id);
+
+CREATE TABLE IF NOT EXISTS system_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sender_name TEXT NOT NULL,
+  sender_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  target_type TEXT NOT NULL DEFAULT 'all',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS system_message_recipients (
+  message_id INTEGER NOT NULL,
+  user_id TEXT NOT NULL,
+  read_at TEXT,
+  PRIMARY KEY (message_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_system_message_recipients_user ON system_message_recipients(user_id, read_at);
 
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
@@ -180,6 +244,16 @@ export function initDatabase(config: ServerConfig, options: { adminUser?: string
   db.exec('PRAGMA foreign_keys = ON;');
   try { db.exec('PRAGMA journal_mode = WAL;'); } catch { /* in-memory DBs ignore WAL */ }
   db.exec(SCHEMA);
+
+  // Lightweight migrations for databases created before these columns existed.
+  const ensureColumn = (table: string, column: string, definition: string): void => {
+    const columns = db.prepare(`PRAGMA table_info(${table})`).all() as unknown as Array<{ name: string }>;
+    if (!columns.some((c) => c.name === column)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    }
+  };
+  ensureColumn('users', 'role', "TEXT NOT NULL DEFAULT 'member'");
+  ensureColumn('messages', 'attachment_json', 'TEXT');
 
   const now = new Date().toISOString();
   // Default settings (INSERT OR IGNORE so admin changes survive restarts).

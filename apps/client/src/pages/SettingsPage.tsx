@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { APP_VERSION, compareVersions, type AppVersionInfo } from '@tingbo/core';
+import { APP_VERSION, compareVersions, userRoleLabel, type AppVersionInfo } from '@tingbo/core';
 import {
   CheckCircle2, Copy, Download, ExternalLink, Globe, Info, Lock, LogOut, MapPin, Radio, RefreshCw, Save, Server, ShieldCheck, User,
 } from 'lucide-react';
@@ -112,6 +112,7 @@ export function SettingsPage() {
             <div className="account-rows">
               <div><span>账户 ID（加好友用）</span><strong className="mono">{user.id}</strong><button className="icon-btn sm" title="复制账户 ID" onClick={() => void copy(user.id, '账户 ID')}><Copy size={13} /></button></div>
               <div><span>登录名</span><strong className="mono">{user.username}</strong><button className="icon-btn sm" title="复制登录名" onClick={() => void copy(user.username, '登录名')}><Copy size={13} /></button></div>
+              <div><span>账号标签</span><strong>{userRoleLabel(user.role)}</strong></div>
               <div><span>服务器</span><strong className="mono" style={{ wordBreak: 'break-all' }}>{session.serverUrl}</strong></div>
               <div><span>登录有效期至</span><strong>{new Date(session.expiresAt).toLocaleString('zh-CN', { hour12: false })}</strong></div>
             </div>
