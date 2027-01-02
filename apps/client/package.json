@@ -1,6 +1,6 @@
 {
   "name": "@tingbo/client",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "听波日志跨平台客户端（Web / Android WebView / Electron）",
   "license": "GPL-3.0-or-later",
@@ -17,7 +17,7 @@
     "@capacitor/filesystem": "7.1.9",
     "@capacitor/share": "7.0.4",
     "@e04/ft8ts": "0.0.18",
-    "@tingbo/core": "1.1.0",
+    "@tingbo/core": "1.2.0",
     "lucide-react": "1.96.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"

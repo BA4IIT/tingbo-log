@@ -12,6 +12,7 @@ import {
 import { cleanupExpiredSessions, initDatabase, type BootstrapInfo } from './db.js';
 import { RealtimeHub } from './realtime.js';
 import { loadOrCreateSecret } from './security.js';
+import { AccountSecurity } from './account-security.js';
 import { createAuthRouter, createCaptchaRouter } from './routes/auth.js';
 import { createPublicRouter } from './routes/public.js';
 import { createUserRouter } from './routes/user.js';
@@ -21,6 +22,10 @@ import { createIntegrationsRouter } from './routes/integrations.js';
 import { createWorkspaceRouter } from './routes/workspace.js';
 import { createNetRouter } from './routes/net.js';
 import { createSystemMessagesRouter } from './routes/system-messages.js';
+import { createSecurityCenterRouter } from './routes/security-center.js';
+import { createForumRouter } from './routes/forum.js';
+import { createNetShowcasesRouter } from './routes/net-showcases.js';
+import { createNetShowcasePagesRouter } from './routes/net-showcase-pages.js';
 import { getPublishedVersions, pickLatest, PLATFORM_LABELS, PLATFORMS, resolveDownloadUrl } from './version-utils.js';
 
 export interface CreatedApp {
@@ -77,11 +82,11 @@ h1{font-size:clamp(34px,6vw,62px);line-height:1.12;margin:46px 0 14px;letter-spa
 <body><div class="wrap">
   <div class="brand"><div class="logo"><svg width="27" height="27" viewBox="0 0 48 48" fill="none"><path d="M8 27c4-9 9-9 13 0s9 9 13 0 8-8 10-3" stroke="#04202a" stroke-width="4" stroke-linecap="round"/><circle cx="9" cy="14" r="3" fill="#04202a"/><path d="M17 12c2-4 5-6 9-6" stroke="#04202a" stroke-width="3" stroke-linecap="round"/></svg></div>${APP_NAME} · TINGBOLOG</div>
   <h1>把每一次<span>电波相遇</span>，认真记下来。</h1>
-  <p class="lead">${APP_NAME} 是一套为业余无线电爱好者设计的跨平台通联日志：QSO 录入与 ADIF 交换、曾通联提示、QSL 与六大奖项追踪，并内置 FT8/FT4、CW 与 SSTV 工具。Android、iOS 与桌面端数据本机优先并同步到服务器，离线可用，登录后还可与好友交流。</p>
-  <div class="pills"><span class="pill">Android / iOS / Windows / macOS / Linux / Web</span><span class="pill">ADIF 3.1.4 完整字段保真</span><span class="pill">DXCC · WAS · WAZ · WPX · VUCC · IOTA</span><span class="pill">LoTW · eQSL · QRZ · Club Log</span><span class="pill">邀请制账户 · 登录后使用</span></div>
+  <p class="lead">${APP_NAME} 是一套为业余无线电爱好者设计的跨平台通联日志：QSO 录入与 ADIF 交换、曾通联提示、QSL 与六大奖项追踪，并内置 FT8/FT4、CW 与 SSTV 工具。Android、iOS 与桌面端数据本机优先并同步到服务器，离线可用；还提供台网点名、台网公开展示与通联证书、好友聊天、火腿论坛及账户安全管理。</p>
+  <div class="pills"><span class="pill">Android / iOS / Windows / macOS / Linux / Web</span><span class="pill">ADIF 3.1.4 完整字段保真</span><span class="pill">DXCC · WAS · WAZ · WPX · VUCC · IOTA</span><span class="pill">LoTW · eQSL · QRZ · Club Log</span><span class="pill">台网点名 · 通联证书</span><span class="pill">注册申请审核</span></div>
   <h2 class="section-title">下载最新版本</h2>
   <div class="grid">${cards}</div>
-  <div class="foot"><span>${APP_NAME} v${APP_VERSION}</span><a href="/app/">打开网页版 / PWA</a><a href="/admin/">管理后台</a><span>需要管理员创建的账户才能登录使用</span></div>
+  <div class="foot"><span>${APP_NAME} v${APP_VERSION}</span><a href="/app/">打开网页版 / PWA</a><a href="/app/?mode=register">申请注册</a><a href="/app/?mode=appeal">封号申诉</a><a href="/app/?mode=banned">小黑屋</a><a href="/admin/">管理后台</a><span>注册申请经管理员审核后开通</span></div>
 </div></body></html>`;
 }
 
@@ -104,6 +109,11 @@ export function createApp(options: AppOptions = {}): CreatedApp {
   const captchaService = options.captchaService ?? new CaptchaService();
   const hub = new RealtimeHub();
   const fetchImpl = options.fetchImpl ?? (globalThis.fetch as typeof fetch).bind(globalThis);
+  const ipIntelEnabled = options.ipIntel ?? (process.env.VITEST ? false : process.env.TB_IP_INTEL !== '0');
+  const security = new AccountSecurity({
+    db, hub, fetchImpl, ipIntelEnabled,
+    ipIntelBaseUrl: options.ipIntelBaseUrl,
+  });
   const ctx: AppContext = {
     config,
     db,
@@ -113,6 +123,7 @@ export function createApp(options: AppOptions = {}): CreatedApp {
     fetchImpl,
     options,
     limiter: new LoginLimiter(),
+    security,
     deps: {
       fetchImpl,
       appVersion: config.version,
@@ -153,6 +164,9 @@ export function createApp(options: AppOptions = {}): CreatedApp {
   app.use('/api', createCaptchaRouter(ctx));
   app.use('/api', createAuthRouter(ctx));
   app.use('/api', createUserRouter(ctx));
+  app.use('/api', createSecurityCenterRouter(ctx));
+  app.use('/api', createForumRouter(ctx));
+  app.use('/api', createNetShowcasesRouter(ctx));
   app.use('/api', createAdminRouter(ctx));
   app.use('/api', createNetRouter(ctx));
   app.use('/api', createSystemMessagesRouter(ctx));
@@ -162,6 +176,11 @@ export function createApp(options: AppOptions = {}): CreatedApp {
   app.use('/api', (req, res) => {
     res.status(404).json({ error: 'not_found', message: '接口不存在' });
   });
+
+  // -------------------------------------------------------------------------
+  // Public net showcase pages (shareable links)
+  // -------------------------------------------------------------------------
+  app.use('/n', createNetShowcasePagesRouter(ctx));
 
   // -------------------------------------------------------------------------
   // Public downloads

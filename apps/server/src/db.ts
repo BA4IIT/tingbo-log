@@ -9,6 +9,7 @@ export const DEFAULT_FEATURES = {
   cw: true,
   sstv: true,
   chat: true,
+  forum: true,
   qsl: true,
   awards: true,
   cloudSync: true,
@@ -40,6 +41,12 @@ CREATE TABLE IF NOT EXISTS users (
   status TEXT NOT NULL DEFAULT 'active',
   role TEXT NOT NULL DEFAULT 'member',
   note TEXT NOT NULL DEFAULT '',
+  license_level TEXT NOT NULL DEFAULT '',
+  license_number TEXT NOT NULL DEFAULT '',
+  callsign_number TEXT NOT NULL DEFAULT '',
+  login_count INTEGER NOT NULL DEFAULT 0,
+  access_count INTEGER NOT NULL DEFAULT 0,
+  last_seen_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   banned_at TEXT,
@@ -152,6 +159,171 @@ CREATE TABLE IF NOT EXISTS system_message_recipients (
 );
 CREATE INDEX IF NOT EXISTS idx_system_message_recipients_user ON system_message_recipients(user_id, read_at);
 
+CREATE TABLE IF NOT EXISTS login_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL,
+  username TEXT NOT NULL DEFAULT '',
+  callsign TEXT NOT NULL DEFAULT '',
+  ip TEXT NOT NULL,
+  user_agent TEXT NOT NULL DEFAULT '',
+  country TEXT NOT NULL DEFAULT '',
+  country_code TEXT NOT NULL DEFAULT '',
+  region TEXT NOT NULL DEFAULT '',
+  city TEXT NOT NULL DEFAULT '',
+  isp TEXT NOT NULL DEFAULT '',
+  org TEXT NOT NULL DEFAULT '',
+  asn TEXT NOT NULL DEFAULT '',
+  lat REAL,
+  lon REAL,
+  is_vpn INTEGER NOT NULL DEFAULT 0,
+  is_proxy INTEGER NOT NULL DEFAULT 0,
+  is_hosting INTEGER NOT NULL DEFAULT 0,
+  is_mobile INTEGER NOT NULL DEFAULT 0,
+  bot_flags TEXT NOT NULL DEFAULT '',
+  risk_level INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_login_events_user ON login_events(user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_login_events_created ON login_events(created_at);
+
+CREATE TABLE IF NOT EXISTS security_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT,
+  username TEXT NOT NULL DEFAULT '',
+  callsign TEXT NOT NULL DEFAULT '',
+  type TEXT NOT NULL,
+  level INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '',
+  ip TEXT NOT NULL DEFAULT '',
+  user_agent TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT '',
+  content_excerpt TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open',
+  resolved_by TEXT,
+  resolved_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_security_events_user ON security_events(user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_security_events_status ON security_events(status, level, created_at);
+
+CREATE TABLE IF NOT EXISTS keywords (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  word TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  action TEXT NOT NULL CHECK (action IN ('warn', 'ban')),
+  note TEXT NOT NULL DEFAULT '',
+  created_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS appeals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL,
+  username TEXT NOT NULL DEFAULT '',
+  callsign TEXT NOT NULL DEFAULT '',
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  admin_reply TEXT NOT NULL DEFAULT '',
+  reviewed_by TEXT NOT NULL DEFAULT '',
+  reviewed_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_appeals_status ON appeals(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_appeals_user ON appeals(user_id, status);
+
+CREATE TABLE IF NOT EXISTS registration_applications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL COLLATE NOCASE,
+  callsign TEXT NOT NULL,
+  license_level TEXT NOT NULL,
+  license_number TEXT NOT NULL,
+  callsign_number TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  admin_note TEXT NOT NULL DEFAULT '',
+  reviewed_by TEXT NOT NULL DEFAULT '',
+  reviewed_at TEXT,
+  user_id TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_registration_applications_status ON registration_applications(status, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_registration_pending_username
+  ON registration_applications(username) WHERE status = 'pending';
+
+CREATE TABLE IF NOT EXISTS forum_threads (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  author_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  reply_count INTEGER NOT NULL DEFAULT 0,
+  last_reply_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_forum_threads_updated ON forum_threads(last_reply_at, created_at);
+
+CREATE TABLE IF NOT EXISTS forum_posts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  thread_id INTEGER NOT NULL,
+  author_id TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_forum_posts_thread ON forum_posts(thread_id, id);
+
+CREATE TABLE IF NOT EXISTS net_showcases (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL UNIQUE,
+  owner_id TEXT NOT NULL,
+  token TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  template_id TEXT,
+  published INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  published_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_net_showcases_owner ON net_showcases(owner_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_net_showcases_token ON net_showcases(token);
+
+CREATE TABLE IF NOT EXISTS certificate_templates (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  owner_id TEXT,
+  owner_name TEXT NOT NULL DEFAULT '',
+  file_name TEXT NOT NULL,
+  stored_name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_certificate_templates_owner ON certificate_templates(owner_id);
+
+CREATE TABLE IF NOT EXISTS certificate_requests (
+  id TEXT PRIMARY KEY,
+  showcase_id TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  entry_id INTEGER NOT NULL,
+  callsign TEXT NOT NULL,
+  qth TEXT NOT NULL DEFAULT '',
+  signal_report TEXT NOT NULL DEFAULT '',
+  equipment TEXT NOT NULL DEFAULT '',
+  antenna TEXT NOT NULL DEFAULT '',
+  power TEXT NOT NULL DEFAULT '',
+  logged_at TEXT NOT NULL,
+  serial TEXT NOT NULL UNIQUE,
+  template_id TEXT,
+  created_at TEXT NOT NULL,
+  issued_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_certificate_requests_showcase ON certificate_requests(showcase_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_certificate_requests_serial ON certificate_requests(serial);
+
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
@@ -253,6 +425,12 @@ export function initDatabase(config: ServerConfig, options: { adminUser?: string
     }
   };
   ensureColumn('users', 'role', "TEXT NOT NULL DEFAULT 'member'");
+  ensureColumn('users', 'license_level', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('users', 'license_number', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('users', 'callsign_number', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('users', 'login_count', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('users', 'access_count', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('users', 'last_seen_at', 'TEXT');
   ensureColumn('messages', 'attachment_json', 'TEXT');
 
   const now = new Date().toISOString();

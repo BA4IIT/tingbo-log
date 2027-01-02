@@ -1,6 +1,6 @@
 export const APP_NAME = '听波日志';
 export const APP_NAME_EN = 'TingboLog';
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 export const PROGRAM_ID = 'TINGBOLOG';
 export const ADIF_VERSION = '3.1.4';
 export const DEFAULT_SERVER_URL = 'http://127.0.0.1:8787';

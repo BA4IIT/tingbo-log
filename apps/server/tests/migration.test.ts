@@ -50,13 +50,22 @@ describe('legacy database migrations', () => {
         const messageColumns = db.prepare('PRAGMA table_info(messages)').all() as unknown as Array<{ name: string }>;
         expect(userColumns.some((c) => c.name === 'role')).toBe(true);
         expect(messageColumns.some((c) => c.name === 'attachment_json')).toBe(true);
-        const user = db.prepare('SELECT role FROM users WHERE id = ?').get('12345678') as any;
+        for (const column of ['license_level', 'license_number', 'callsign_number', 'login_count', 'access_count', 'last_seen_at']) {
+          expect(userColumns.some((c) => c.name === column)).toBe(true);
+        }
+        const user = db.prepare('SELECT role, license_level, access_count FROM users WHERE id = ?').get('12345678') as any;
         expect(user.role).toBe('member');
+        expect(user.license_level).toBe('');
+        expect(Number(user.access_count)).toBe(0);
         const message = db.prepare('SELECT attachment_json FROM messages WHERE body = ?').get('old message') as any;
         expect(message.attachment_json).toBeNull();
-        expect(db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'net_sessions'").get()).toBeTruthy();
-        expect(db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'system_messages'").get()).toBeTruthy();
-        expect(db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'chat_attachments'").get()).toBeTruthy();
+        for (const table of [
+          'net_sessions', 'system_messages', 'chat_attachments', 'login_events', 'security_events', 'keywords',
+          'appeals', 'registration_applications', 'forum_threads', 'forum_posts', 'net_showcases',
+          'certificate_templates', 'certificate_requests',
+        ]) {
+          expect(db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)).toBeTruthy();
+        }
       } finally {
         db.close();
       }

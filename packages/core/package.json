@@ -1,6 +1,6 @@
 {
   "name": "@tingbo/core",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "听波日志核心领域库：ADIF、呼号与 DXCC、奖项、FT8/FT4 消息与状态机、CW、SSTV、WAV、备份",
   "license": "GPL-3.0-or-later",
   "type": "module",

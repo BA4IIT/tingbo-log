@@ -129,6 +129,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.serverUrl, session?.token, handleUnauthorized]);
 
+  // One visit counter increment per app launch / browser reload. This deliberately
+  // does not run for the periodic session refresh calls.
+  const visitedTokenRef = useRef('');
+  useEffect(() => {
+    if (!session || !online) return;
+    if (visitedTokenRef.current === session.token) return;
+    visitedTokenRef.current = session.token;
+    const client = api || new ApiClient(session.serverUrl, session.token);
+    void client.post('/api/security/visit', {}, 8000).catch(() => { /* visit counters are best-effort */ });
+  }, [session?.token, session?.serverUrl, online, api]);
+
   const refreshSession = useCallback(async () => {
     const current = sessionRef.current;
     if (!current) return;

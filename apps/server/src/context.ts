@@ -4,6 +4,7 @@ import type { ServerConfig } from './config.js';
 import type { CaptchaService } from './captcha.js';
 import type { RealtimeHub } from './realtime.js';
 import type { ProviderDeps } from './providers.js';
+import type { AccountSecurity } from './account-security.js';
 import { hashToken, randomToken } from './security.js';
 
 export interface UserRow {
@@ -15,6 +16,12 @@ export interface UserRow {
   status: 'active' | 'banned';
   role: 'member' | 'relay' | 'admin';
   note: string;
+  license_level: string;
+  license_number: string;
+  callsign_number: string;
+  login_count: number;
+  access_count: number;
+  last_seen_at: string | null;
   created_at: string;
   updated_at: string;
   banned_at: string | null;
@@ -77,6 +84,7 @@ export interface AppContext {
   deps: ProviderDeps;
   options: AppOptions;
   limiter: LoginLimiter;
+  security: AccountSecurity;
 }
 
 export interface AppOptions {
@@ -95,6 +103,10 @@ export interface AppOptions {
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   clublogPollMs?: number;
+  /** Enable optional IP intelligence lookups (VPN / datacenter detection). */
+  ipIntel?: boolean;
+  /** Base URL of the IP intelligence JSON endpoint. */
+  ipIntelBaseUrl?: string;
   /** Disable file logging/noise in tests. */
   quiet?: boolean;
 }
@@ -160,11 +172,18 @@ export function adminUserView(row: UserRow): Record<string, unknown> {
     status: row.status,
     role: row.role || 'member',
     note: row.note || '',
+    licenseLevel: row.license_level || '',
+    licenseNumber: row.license_number || '',
+    callsignNumber: row.callsign_number || '',
+    loginCount: Number(row.login_count || 0),
+    accessCount: Number(row.access_count || 0),
+    lastSeenAt: row.last_seen_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     bannedAt: row.banned_at,
     bannedReason: row.banned_reason,
     lastLoginAt: row.last_login_at,
+    lastLoginIp: row.last_login_ip,
   };
 }
 
@@ -191,6 +210,15 @@ export function makeUserAuth(ctx: AppContext) {
     }
     if (user.status !== 'active') {
       res.status(403).json({ error: 'account_banned', message: user.banned_reason ? `账户已被封禁：${user.banned_reason}` : '账户已被封禁' });
+      return;
+    }
+    const check = ctx.security.onAuthenticatedRequest(
+      { id: user.id, username: user.username, callsign: user.callsign },
+      getClientIp(req),
+      String(req.headers['user-agent'] || ''),
+    );
+    if (check.banned) {
+      res.status(403).json({ error: 'account_banned', message: check.message || '账户已被安全系统封禁，可在登录页提交申诉' });
       return;
     }
     res.locals.user = user;

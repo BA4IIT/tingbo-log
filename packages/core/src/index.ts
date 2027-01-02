@@ -18,3 +18,4 @@ export * from './cloud.js';
 export * from './workspace-sync.js';
 export * from './roles.js';
 export * from './stickers.js';
+export * from './safety.js';

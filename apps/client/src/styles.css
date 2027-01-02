@@ -1152,3 +1152,74 @@ input[type="date"], input[type="time"] { color-scheme: dark; }
   .net-entry-form { grid-template-columns: 1fr; }
   .net-meta-grid { grid-template-columns: 1fr; }
 }
+
+/* ---------- v1.2: public access, forum, net showcase ---------- */
+.public-login-links { margin-top: 2px; }
+.public-login-links .btn { flex: 1 1 auto; }
+.public-access-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: rgba(4, 18, 26, 0.45); margin-bottom: 16px; }
+.public-access-tab { flex: 1 1 110px; border: 0; background: transparent; color: var(--muted); padding: 8px 10px; border-radius: 9px; font: inherit; font-size: 13px; font-weight: 700; }
+.public-access-tab:hover { color: var(--text); background: rgba(55, 119, 134, 0.16); }
+.public-access-tab.active { color: #dffffa; background: rgba(53, 208, 186, 0.16); box-shadow: inset 0 0 0 1px rgba(53, 208, 186, 0.26); }
+.public-form-title { margin: 2px 0 4px; font-size: 17px; }
+.public-success { display: flex; align-items: flex-start; gap: 8px; }
+.public-success svg { flex: none; margin-top: 2px; }
+.blackroom-list { display: grid; gap: 9px; margin-top: 12px; }
+.blackroom-item { display: flex; gap: 11px; padding: 11px 12px; border: 1px solid rgba(255, 125, 125, 0.2); border-radius: 12px; background: rgba(88, 20, 20, 0.17); }
+.blackroom-mark { width: 33px; height: 33px; border-radius: 10px; display: grid; place-items: center; flex: none; background: rgba(255, 133, 133, 0.14); color: var(--red); }
+.blackroom-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.blackroom-info strong { font-size: 14px; overflow-wrap: anywhere; }
+.blackroom-info > span { color: #ffd0d0; font-size: 13px; overflow-wrap: anywhere; }
+.blackroom-info > em { font-style: normal; }
+.empty-inline { padding: 12px 0; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: rgba(4, 18, 26, 0.28); }
+.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th, .table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid rgba(123, 204, 205, 0.1); white-space: nowrap; }
+.table th { color: var(--muted); font-size: 11px; letter-spacing: 0.06em; font-weight: 600; background: rgba(2, 16, 24, 0.35); }
+.table tr:last-child td { border-bottom: 0; }
+.table tr:hover td { background: rgba(43, 96, 108, 0.1); }
+
+.forum-thread-list { display: grid; gap: 8px; }
+.forum-thread-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; width: 100%; border: 1px solid var(--line); background: rgba(5, 21, 31, 0.42); color: inherit; text-align: left; padding: 14px 15px; border-radius: 13px; }
+.forum-thread-row:hover { border-color: var(--line-strong); background: rgba(21, 58, 70, 0.34); }
+.forum-thread-main { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1; }
+.forum-thread-main strong { font-size: 15px; overflow-wrap: anywhere; }
+.forum-thread-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
+.forum-thread-card h2 { margin: 0 0 6px; font-size: 21px; overflow-wrap: anywhere; }
+.forum-body { margin-top: 13px; white-space: pre-wrap; overflow-wrap: anywhere; color: #d5e8ee; line-height: 1.75; }
+.forum-replies { display: flex; flex-direction: column; }
+.forum-reply { padding: 13px 0; border-bottom: 1px solid var(--line); }
+.forum-reply:last-child { border-bottom: 0; }
+.forum-reply .forum-body { margin-top: 6px; }
+.forum-reply-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--faint); font-size: 12px; flex-wrap: wrap; }
+.forum-reply-meta strong { color: var(--muted); }
+.forum-empty-replies { padding: 14px 0 5px; }
+.forum-reply-form { display: grid; gap: 8px; margin-top: 14px; }
+.forum-reply-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+.net-showcase-session-list { display: grid; gap: 10px; }
+.net-showcase-session { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 14px 15px; border: 1px solid var(--line); border-radius: 14px; background: rgba(5, 21, 31, 0.42); }
+.net-showcase-session-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1 1 380px; }
+.net-showcase-session-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.net-showcase-session-title strong { font-size: 15px; overflow-wrap: anywhere; }
+.net-showcase-link { display: flex; align-items: center; gap: 6px; color: var(--teal); font-size: 12px; overflow-wrap: anywhere; }
+.net-showcase-link a { color: var(--teal); text-decoration: underline; }
+.net-showcase-session-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.net-template-upload { border: 1px dashed var(--line-strong); border-radius: 14px; padding: 14px; margin-bottom: 14px; background: rgba(4, 18, 26, 0.32); }
+.net-template-form .btn-row { margin-top: 10px; }
+.net-template-list { display: grid; gap: 8px; }
+.net-template-item { display: flex; align-items: center; gap: 11px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(5, 21, 31, 0.4); }
+.net-template-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none; background: rgba(53, 208, 186, 0.13); color: var(--teal); }
+.net-template-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.net-template-info strong { overflow-wrap: anywhere; }
+.net-checkbox-row { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; cursor: pointer; }
+.net-checkbox-row input { accent-color: var(--teal); }
+
+@media (max-width: 760px) {
+  .forum-thread-row { flex-direction: column; }
+  .forum-thread-side { align-items: flex-start; flex-direction: row; flex-wrap: wrap; }
+  .net-showcase-session { flex-direction: column; }
+  .net-showcase-session-actions { justify-content: flex-start; }
+  .public-access-tabs { flex-wrap: nowrap; overflow-x: auto; }
+  .public-access-tab { flex: 0 0 auto; }
+  .login-actions.public-login-links { gap: 5px; }
+}

@@ -3,7 +3,7 @@ import {
   APP_VERSION, compareVersions, utcDate, utcTime, type AppVersionInfo, type Qso,
 } from '@tingbo/core';
 import {
-  AlertTriangle, Bell, BookOpen, Cloud, Download, Info, LayoutDashboard, LogOut, MessagesSquare, Radio, RadioTower, RefreshCw, Settings,
+  AlertTriangle, Bell, BookOpen, Cloud, Download, Info, LayoutDashboard, Link2, LogOut, MessagesSquare, Radio, RadioTower, RefreshCw, Settings,
   ShieldCheck, Trophy, Wifi, WifiOff, X,
 } from 'lucide-react';
 import { AuthProvider, WorkspaceProvider, useAuth, useWorkspace } from './state';
@@ -23,15 +23,19 @@ import { ModesPage } from './pages/ModesPage';
 import { QsoFormModal } from './pages/QsoForm';
 import { NetRollCallPage } from './pages/NetRollCallPage';
 import { SystemMessagesPage } from './pages/SystemMessagesPage';
+import { ForumPage } from './pages/ForumPage';
+import { NetShowcasePage } from './pages/NetShowcasePage';
 
-const NAV_ITEMS: Array<{ key: PageKey; icon: any; feature?: 'awards' | 'qsl' | 'chat' | 'cloudSync'; relayOnly?: boolean }> = [
+const NAV_ITEMS: Array<{ key: PageKey; icon: any; feature?: 'awards' | 'qsl' | 'chat' | 'forum' | 'cloudSync'; relayOnly?: boolean }> = [
   { key: 'dashboard', icon: LayoutDashboard },
   { key: 'net', icon: RadioTower, relayOnly: true },
+  { key: 'netShowcase', icon: Link2, relayOnly: true },
   { key: 'log', icon: BookOpen },
   { key: 'awards', icon: Trophy, feature: 'awards' },
   { key: 'qsl', icon: ShieldCheck, feature: 'qsl' },
   { key: 'modes', icon: Radio },
   { key: 'chat', icon: MessagesSquare, feature: 'chat' },
+  { key: 'forum', icon: MessagesSquare, feature: 'forum' },
   { key: 'messages', icon: Bell },
   { key: 'cloud', icon: Cloud, feature: 'cloudSync' },
   { key: 'settings', icon: Settings },
@@ -141,6 +145,8 @@ function AppShell() {
         return <DashboardPage onNavigate={navigate} onNewQso={() => openNewQso()} onSearchCall={searchCallInLog} />;
       case 'net':
         return <NetRollCallPage />;
+      case 'netShowcase':
+        return <NetShowcasePage />;
       case 'log':
         return <LogPage onNewQso={openNewQso} onEditQso={openEditQso} initialQuery={logQuery} adifEnabled={featureEnabled(features, 'adif')} />;
       case 'awards':
@@ -151,6 +157,8 @@ function AppShell() {
         return <ModesPage onOpenSettings={() => navigate('settings')} />;
       case 'chat':
         return <ChatPage />;
+      case 'forum':
+        return <ForumPage />;
       case 'messages':
         return (
           <SystemMessagesPage

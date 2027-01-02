@@ -165,6 +165,7 @@ export interface FeatureFlags {
   cw?: boolean;
   sstv?: boolean;
   chat?: boolean;
+  forum?: boolean;
   qsl?: boolean;
   awards?: boolean;
   cloudSync?: boolean;

@@ -5,7 +5,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import multer from 'multer';
 import { CHAT_STICKER_IDS, findSticker } from '@tingbo/core';
 import {
-  isFriends, makeUserAuth, normalizePair, nowIso, publicUser, readString,
+  getClientIp, isFriends, makeUserAuth, normalizePair, nowIso, publicUser, readString,
   requireUser, type AppContext, type UserRow,
 } from '../context.js';
 
@@ -410,6 +410,16 @@ export function createUserRouter(ctx: AppContext): Router {
         return;
       }
     }
+    if (rawBody) {
+      const scan = ctx.security.scanText(
+        { id: me.id, username: me.username, callsign: me.callsign }, rawBody, 'chat',
+        { ip: getClientIp(req), userAgent: String(req.headers['user-agent'] || '') },
+      );
+      if (scan.blocked || scan.banned) {
+        res.status(403).json({ error: 'account_banned', message: scan.message || '消息触发违规关键词，账户已被封禁', banned: true });
+        return;
+      }
+    }
     const attachmentJson = sticker
       ? JSON.stringify({ kind: 'sticker', id: sticker.id, stickerId: sticker.id, label: sticker.label, name: sticker.label })
       : null;
@@ -504,6 +514,18 @@ export function createUserRouter(ctx: AppContext): Router {
     }
     const attachmentId = `att_${crypto.randomBytes(12).toString('hex')}`;
     const fileName = cleanFileName(uploaded.originalname || 'file');
+    const scanValue = [rawBody, fileName].filter(Boolean).join('\n');
+    if (scanValue) {
+      const scan = ctx.security.scanText(
+        { id: me.id, username: me.username, callsign: me.callsign }, scanValue, 'chat_attachment',
+        { ip: getClientIp(req), userAgent: String(req.headers['user-agent'] || '') },
+      );
+      if (scan.blocked || scan.banned) {
+        cleanup();
+        res.status(403).json({ error: 'account_banned', message: scan.message || '附件内容触发违规关键词，账户已被封禁', banned: true });
+        return;
+      }
+    }
     const mime = kind === 'image' ? expectedImageMime! : (uploaded.mimetype || 'application/octet-stream');
     const attachment = { kind, id: attachmentId, name: fileName, size: uploaded.size, mime };
     const attachmentJson = JSON.stringify(attachment);

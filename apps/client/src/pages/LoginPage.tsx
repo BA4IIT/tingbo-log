@@ -4,6 +4,7 @@ import { useAuth } from '../state';
 import { ApiError, errorText, fetchCaptcha, normalizeServerUrl } from '../api';
 import { BrandMark } from '../ui';
 import { isNativeApp } from '../platform';
+import { PublicAccessModal, type PublicAccessMode } from './PublicAccessModal';
 
 export function LoginPage() {
   const auth = useAuth();
@@ -19,7 +20,19 @@ export function LoginPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [checkingServer, setCheckingServer] = useState(false);
+  const [accountBanned, setAccountBanned] = useState(false);
+  const [accessModal, setAccessModal] = useState<{ mode: PublicAccessMode; username?: string } | null>(null);
   const captchaServerRef = useRef('');
+
+  useEffect(() => {
+    const mode = new URLSearchParams(window.location.search).get('mode');
+    if (mode === 'register' || mode === 'appeal' || mode === 'banned') {
+      setAccessModal({ mode });
+      const url = new URL(window.location.href);
+      url.searchParams.delete('mode');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  }, []);
 
   const loadCaptcha = useCallback(async (url: string, silent = false) => {
     const normalized = normalizeServerUrl(url);
@@ -51,6 +64,7 @@ export function LoginPage() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setAccountBanned(false);
     auth.clearNotice();
     const normalized = normalizeServerUrl(serverUrl);
     if (!normalized) { setError('请输入服务器地址'); return; }
@@ -69,6 +83,7 @@ export function LoginPage() {
         if (err.code === 'captcha_invalid') setError('验证码错误或已过期，已为你刷新验证码');
         else if (err.code === 'maintenance') setError('系统正在维护，暂时无法登录，请稍后再试');
         else setError(err.message);
+        if (err.code === 'account_banned') setAccountBanned(true);
       } else {
         setError(errorText(err));
       }
@@ -113,7 +128,7 @@ export function LoginPage() {
         </div>
         <div className="login-points">
           <div><Radio size={16} /><span><b>双存储</b> · 日志同时保存到本机和服务器，无网络时也能继续使用已登录的账户</span></div>
-          <div><ShieldCheck size={16} /><span><b>邀请制</b> · 账户由管理员在后台创建，不开放公开注册</span></div>
+          <div><ShieldCheck size={16} /><span><b>审核制</b> · 可提交注册申请，由管理员审核开通；账户安全（VPN / IP 异常 / 机器人）由后台统一监测</span></div>
           <div><Wifi size={16} /><span><b>跨平台</b> · Android、iOS、Windows、macOS、Linux 与网页版</span></div>
         </div>
         <div className="login-copyright">© 2026 TingboLog Contributors · GPL-3.0-or-later</div>
@@ -122,10 +137,15 @@ export function LoginPage() {
         <form className="login-card" onSubmit={submit}>
           <div className="login-card-head">
             <h2>登录听波日志</h2>
-            <p>使用管理员在后台为你创建的账户登录。</p>
+            <p>使用管理员审核通过的账户登录。</p>
           </div>
           {auth.notice && !error && <div className="form-note-box">{auth.notice}</div>}
           {error && <div className="form-error"><span>{error}</span></div>}
+          {accountBanned && (
+            <button type="button" className="btn ghost sm" style={{ width: '100%', marginBottom: 12 }} onClick={() => setAccessModal({ mode: 'appeal', username: username.trim() })}>
+              提交封号申诉
+            </button>
+          )}
           <div className="field">
             <label htmlFor="login-server">服务器地址</label>
             <input id="login-server" className="input" placeholder="https://log.example.com" value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} onBlur={() => { const n = normalizeServerUrl(serverUrl); if (n && n !== captchaServerRef.current) void loadCaptcha(n, true); }} inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
@@ -160,11 +180,24 @@ export function LoginPage() {
             <button type="button" className="btn ghost sm" onClick={() => void checkServer()} disabled={checkingServer}>{checkingServer ? '正在检查…' : '检查服务器连接'}</button>
             <button type="button" className="btn ghost sm" onClick={refreshCaptcha} disabled={captchaLoading}><RefreshCw size={13} />刷新验证码</button>
           </div>
+          <div className="login-actions public-login-links">
+            <button type="button" className="btn ghost sm" onClick={() => setAccessModal({ mode: 'register' })}>申请注册</button>
+            <button type="button" className="btn ghost sm" onClick={() => setAccessModal({ mode: 'appeal', username: username.trim() })}>封号申诉</button>
+            <button type="button" className="btn ghost sm" onClick={() => setAccessModal({ mode: 'banned' })}>小黑屋</button>
+          </div>
           <div className="login-foot">
-            账户由管理员在管理后台新增并分配。忘记密码请联系管理员重置；每个账户都有一个唯一的数字 ID，用于添加好友。
+            可在线提交注册申请，由管理员审核后开通账户。忘记密码请联系管理员重置；每个账户都有一个唯一的数字 ID，用于添加好友。
           </div>
         </form>
       </section>
+      {accessModal && (
+        <PublicAccessModal
+          initialMode={accessModal.mode}
+          initialServerUrl={serverUrl}
+          initialUsername={accessModal.username}
+          onClose={() => setAccessModal(null)}
+        />
+      )}
     </div>
   );
 }

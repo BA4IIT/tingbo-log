@@ -1,8 +1,8 @@
 {
   "name": "@tingbo/server",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
-  "description": "听波日志服务端：邀请制账户、管理后台 API、好友聊天、版本发布、QSL 平台代理",
+  "description": "听波日志服务端：注册申请审核账户、安全管理、论坛与台网展示、管理后台 API、好友聊天、版本发布、QSL 平台代理",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "main": "dist/index.js",
@@ -15,7 +15,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@tingbo/core": "1.1.0",
+    "@tingbo/core": "1.2.0",
     "express": "4.22.3",
     "multer": "2.5.0",
     "ws": "8.23.4"

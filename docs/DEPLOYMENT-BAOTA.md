@@ -2,7 +2,7 @@
 
 本文以 **Alibaba Cloud ECS（Linux，Ubuntu 22.04/24.04 或 Alibaba Cloud Linux 3）+ 宝塔面板** 为例，部署听波日志的服务端、管理后台、网页版客户端与 WebSocket 聊天。服务端对宿主机的要求只有 **Node.js ≥ 22.13**（推荐 Node 24 LTS），不需要额外数据库服务：数据存储使用 Node.js 内置的 `node:sqlite`。
 
-> 听波日志服务端包含「邀请制账户 + 管理后台 + 聊天 + ADIF/QSL 平台代理 + 版本发布」，因此必须部署在可被客户端访问的 HTTPS 域名下。Android 与 iOS 端已在 WebView 中允许 HTTP，但**正式使用强烈建议开启 HTTPS**（宝塔面板可一键申请 Let's Encrypt 免费证书）。
+> 听波日志服务端包含「注册申请审核与账户管理 + 安全管理 + 管理后台 + 聊天与论坛 + ADIF/QSL 平台代理 + 台网展示与通联证书 + 版本发布」，因此必须部署在可被客户端访问的 HTTPS 域名下。Android 与 iOS 端已在 WebView 中允许 HTTP，但**正式使用强烈建议开启 HTTPS**（宝塔面板可一键申请 Let's Encrypt 免费证书）。
 
 ---
 
@@ -86,6 +86,11 @@ TB_MAX_UPLOAD_BYTES=524288000
 # 可选：首次初始化时指定管理后台初始账户。不设置则自动生成随机账户与密码。
 # TB_ADMIN_USER=tbadmin_xxx
 # TB_ADMIN_PASSWORD=请使用高强度随机密码
+
+# 可选：VPN / 代理 IP 情报。默认启用 ip-api.com；设为 0 可关闭外部查询。
+# TB_IP_INTEL=1
+# 可选：替换 IP 情报 JSON 接口（需返回与 ip-api.com 兼容的字段）。
+# TB_IP_INTEL_URL=http://ip-api.com/json
 ```
 
 环境变量说明：
@@ -101,6 +106,8 @@ TB_MAX_UPLOAD_BYTES=524288000
 | `TB_PUBLIC_URL` | 自动 | 对外访问地址，用于客户端下载链接与初始管理员文件中的后台地址，例如 `https://log.example.com` |
 | `TB_TRUST_PROXY` | `1` | 是否信任反向代理的 `X-Forwarded-*`；设为 `0` 关闭 |
 | `TB_MAX_UPLOAD_BYTES` | `524288000` | 上传版本包的最大字节数 |
+| `TB_IP_INTEL` | `1` | 是否查询外部 IP 情报以识别 VPN/代理/托管；设为 `0` 关闭（仍记录 IP 变化与机器人行为） |
+| `TB_IP_INTEL_URL` | `http://ip-api.com/json` | IP 情报接口基地址；默认调用 `ip-api.com`，可替换为兼容接口 |
 | `TB_ADMIN_USER` | 自动生成 | **仅首次初始化**时生效的管理后台用户名 |
 | `TB_ADMIN_PASSWORD` | 自动生成 | **仅首次初始化**时生效的管理后台初始密码 |
 
@@ -282,7 +289,7 @@ location / {
 需要备份的只有 `TB_DATA_DIR`：
 
 - `tingbo.sqlite`（及运行时的 `-wal` / `-shm` 文件；其中 `user_workspaces` 表保存登录用户的服务器日志，新增了台网点名、系统消息、聊天附件等表）
-- `uploads/`（版本发布包 `releases/` 与聊天附件 `chat/`，聊天文件单件上限 20 MB）
+- `uploads/`（版本发布包 `releases/`、聊天附件 `chat/`、证书模板 `cert-templates/`；聊天文件单件上限 20 MB，证书模板单件上限 8 MB）
 - 建议将 `tingbo.env` 也纳入安全备份（含初始管理员信息时尤其注意）
 
 **最稳妥**的做法是短暂停止服务后复制整个数据目录：
@@ -314,6 +321,8 @@ systemctl start tingbo-log
 升级服务端不会影响客户端本地日志与云端实例（Wavelog/Cloudlog）中的数据。启动新版本时会自动创建 `user_workspaces`、`chat_attachments`、`net_sessions`、`net_entries`、`system_messages`、`system_message_recipients` 等表，并为旧数据库补充 `users.role` 与 `messages.attachment_json` 列；不需要手工迁移。建议升级前备份 `TB_DATA_DIR`；如果构建后出现接口异常，可回退到上一提交并恢复数据目录。日志同步接口为 `GET/PUT /api/workspace`，使用用户的 Bearer 会话，只能访问自己的数据；每个账户在服务器上的日志副本是完整 JSON 快照并带单调递增修订号。
 
 > **从 v1.0.0 升级到 v1.1.0**：启动一次新服务端即可完成数据库列/表迁移。旧用户默认标签为“普通成员”；超级管理员原有账户保持不变，请登录后台把需要点名功能的账户设为“中继台专用账户”，把需要管理用户权限的账户设为“普通管理员”。聊天附件会写入 `TB_DATA_DIR/uploads/chat/`，请确认磁盘空间并纳入备份。
+
+> **从 v1.1.0 升级到 v1.2.0**：启动一次新服务端会自动补充 `users` 的证照/访问计数列并创建 `login_events`、`security_events`、`keywords`、`appeals`、`registration_applications`、`forum_threads`、`forum_posts`、`net_showcases`、`certificate_templates`、`certificate_requests` 表，无需手工迁移。旧的 `forum` 功能开关默认开启；管理员可在“功能管理”中关闭。IP 情报依赖服务器访问 `http://ip-api.com`（可用 `TB_IP_INTEL=0` 关闭或通过 `TB_IP_INTEL_URL` 替换）；证书模板写入 `TB_DATA_DIR/uploads/cert-templates/`，请纳入备份。公开台网页面使用 `/n/<token>`，因此 Nginx 需要将 `/n` 与 `/app`、`/api` 一同反代到服务端，`TB_PUBLIC_URL` 必须与浏览器实际访问的协议/域名/端口一致。
 
 ### 首次管理员重置（忘记密码时）
 

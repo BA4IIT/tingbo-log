@@ -97,6 +97,42 @@ export interface NetSession {
   entries?: NetEntry[];
 }
 
+export interface CertificateTemplate {
+  id: string; name: string; ownerId?: string | null; ownerName: string; fileName: string; mime: string;
+  size: number; createdBy: string; isGlobal: boolean; createdAt: string; updatedAt: string;
+}
+
+export interface NetShowcase {
+  id: string; sessionId: string; ownerId: string; token: string; title: string; description: string;
+  templateId: string | null; templateName: string; published: boolean; publicUrl: string;
+  certificateRequestCount: number; session: Pick<NetSession, 'id' | 'relayCallsign' | 'controlOps' | 'relayParams' | 'startTime' | 'endTime' | 'status'>;
+  owner?: { id: string; username: string; displayName: string; callsign: string; role?: string };
+  createdAt: string; updatedAt: string; publishedAt?: string | null;
+}
+
+export interface CertificateRequest {
+  id: string; showcaseId: string; sessionId: string; entryId: number; callsign: string; serial: string;
+  qth: string; signalReport: string; equipment: string; antenna: string; power: string;
+  loggedAt: string; templateId?: string | null; createdAt: string; issuedAt: string;
+}
+
+export interface BannedUserPublic {
+  username: string; displayName: string; callsign: string; bannedAt?: string | null; reason: string;
+}
+
+export interface ForumAuthor {
+  id: string; username: string; displayName: string; callsign: string; role: string;
+}
+
+export interface ForumThread {
+  id: number; title: string; body: string; author: ForumAuthor; replyCount: number;
+  lastReplyAt?: string | null; createdAt: string; updatedAt: string;
+}
+
+export interface ForumPost {
+  id: number; threadId: number; body: string; author: ForumAuthor; createdAt: string; updatedAt: string;
+}
+
 async function parseResponse<T>(res: Response, path: string): Promise<T> {
   const text = await res.text();
   let json: any = null;
@@ -134,6 +170,40 @@ export async function loginRequest(
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(payload),
   }, 20_000);
   return parseResponse<LoginResponse>(res, '/api/auth/login');
+}
+
+export async function submitRegistrationApplication(
+  serverUrl: string,
+  payload: {
+    username: string; callsign: string; licenseLevel: string; licenseNumber: string; callsignNumber: string;
+    password: string; confirmPassword: string;
+  },
+): Promise<{ ok: boolean; message: string; application?: { id: number; username: string; callsign: string; status: string } }> {
+  const normalized = normalizeServerUrl(serverUrl);
+  if (!normalized) throw new ApiError('请输入服务器地址', 0, 'invalid_server');
+  const res = await rawFetch(`${normalized}/api/public/registration-applications`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(payload),
+  }, 20_000);
+  return parseResponse(res, '/api/public/registration-applications');
+}
+
+export async function submitBanAppeal(
+  serverUrl: string,
+  payload: { username: string; callsign?: string; reason: string },
+): Promise<{ ok: boolean; message: string }> {
+  const normalized = normalizeServerUrl(serverUrl);
+  if (!normalized) throw new ApiError('请输入服务器地址', 0, 'invalid_server');
+  const res = await rawFetch(`${normalized}/api/public/appeals`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(payload),
+  }, 20_000);
+  return parseResponse(res, '/api/public/appeals');
+}
+
+export async function fetchBannedUsers(serverUrl: string): Promise<{ banned: BannedUserPublic[] }> {
+  const normalized = normalizeServerUrl(serverUrl);
+  if (!normalized) throw new ApiError('请输入服务器地址', 0, 'invalid_server');
+  const res = await rawFetch(`${normalized}/api/public/banned-users`, { headers: { Accept: 'application/json' } }, 15_000);
+  return parseResponse(res, '/api/public/banned-users');
 }
 
 export async function logoutRequest(serverUrl: string, token: string): Promise<void> {
@@ -193,6 +263,19 @@ export class ApiClient {
       this.onUnauthorized?.();
       throw new ApiError(json?.message || '登录已过期，请重新登录', 401, json?.error || 'unauthorized');
     }
+    if (res.status === 403) {
+      // A security auto-ban returns 403 with account_banned. Read a clone so
+      // ordinary 403 responses still go through the normal parser below.
+      const clone = res.clone();
+      const text = await res.text();
+      let json: any = null;
+      try { json = text ? JSON.parse(text) : {}; } catch { /* ignore */ }
+      if (json?.error === 'account_banned') {
+        this.onUnauthorized?.();
+        throw new ApiError(json.message || '账户已被封禁，可在登录页提交申诉', 403, 'account_banned');
+      }
+      return parseResponse<T>(clone, path);
+    }
     return parseResponse<T>(res, path);
   }
 
@@ -251,7 +334,7 @@ export function wsUrl(serverUrl: string, token: string): string {
 }
 
 export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
-  ft8: true, cw: true, sstv: true, chat: true, qsl: true, awards: true, cloudSync: true, adif: true,
+  ft8: true, cw: true, sstv: true, chat: true, forum: true, qsl: true, awards: true, cloudSync: true, adif: true,
 };
 
 export function featureEnabled(features: Record<string, boolean> | FeatureFlags | undefined, key: keyof FeatureFlags): boolean {

@@ -78,6 +78,12 @@ export function createAdminRouter(ctx: AppContext): Router {
         publishedVersions: count('SELECT COUNT(*) AS n FROM versions WHERE published = 1'),
         activeNetSessions: count("SELECT COUNT(*) AS n FROM net_sessions WHERE status = 'active'"),
         systemMessages: count('SELECT COUNT(*) AS n FROM system_messages'),
+        openSecurityEvents: count("SELECT COUNT(*) AS n FROM security_events WHERE status = 'open' AND level >= 2"),
+        pendingAppeals: count("SELECT COUNT(*) AS n FROM appeals WHERE status = 'pending'"),
+        pendingRegistrations: count("SELECT COUNT(*) AS n FROM registration_applications WHERE status = 'pending'"),
+        activeShowcases: count('SELECT COUNT(*) AS n FROM net_showcases WHERE published = 1'),
+        certificateRequests: count('SELECT COUNT(*) AS n FROM certificate_requests'),
+        forumThreads: count('SELECT COUNT(*) AS n FROM forum_threads'),
       },
       settings: getSettings(db),
       recentAudit,
@@ -136,6 +142,9 @@ export function createAdminRouter(ctx: AppContext): Router {
     const displayName = readString(body.displayName, 40) || username;
     const callsign = readString(body.callsign, 20).toUpperCase();
     const note = readString(body.note, 200);
+    const licenseLevel = readString(body.licenseLevel, 20);
+    const licenseNumber = readString(body.licenseNumber, 60);
+    const callsignNumber = readString(body.callsignNumber, 60);
     const actor = requireAdmin(res);
     let role: 'member' | 'relay' | 'admin' = 'member';
     if (body.role !== undefined) {
@@ -156,8 +165,14 @@ export function createAdminRouter(ctx: AppContext): Router {
     }
     const id = generateUserId((candidate) => Boolean(ctx.db.prepare('SELECT 1 AS ok FROM users WHERE id = ?').get(candidate)));
     const now = nowIso();
-    ctx.db.prepare('INSERT INTO users(id, username, password_hash, display_name, callsign, status, role, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id, username, hashPassword(password), displayName, callsign, 'active', role, note, now, now);
+    ctx.db.prepare(`
+      INSERT INTO users(id, username, password_hash, display_name, callsign, status, role, note,
+        license_level, license_number, callsign_number, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id, username, hashPassword(password), displayName, callsign, 'active', role, note,
+      licenseLevel, licenseNumber, callsignNumber, now, now,
+    );
     const row = ctx.db.prepare('SELECT * FROM users WHERE id = ?').get(id) as unknown as UserRow;
     audit(ctx.db, 'admin', requireAdmin(res).username, 'admin.user.create', { id, username, callsign, role }, getClientIp(req));
     res.status(201).json({
@@ -199,6 +214,15 @@ export function createAdminRouter(ctx: AppContext): Router {
     }
     if (body.note !== undefined) {
       updates.push('note = ?'); params.push(readString(body.note, 200)); changed.push('note');
+    }
+    if (body.licenseLevel !== undefined) {
+      updates.push('license_level = ?'); params.push(readString(body.licenseLevel, 20)); changed.push('licenseLevel');
+    }
+    if (body.licenseNumber !== undefined) {
+      updates.push('license_number = ?'); params.push(readString(body.licenseNumber, 60)); changed.push('licenseNumber');
+    }
+    if (body.callsignNumber !== undefined) {
+      updates.push('callsign_number = ?'); params.push(readString(body.callsignNumber, 60)); changed.push('callsignNumber');
     }
     if (body.role !== undefined) {
       if (!isUserRole(body.role)) {

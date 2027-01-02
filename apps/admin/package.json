@@ -1,6 +1,6 @@
 {
   "name": "@tingbo/admin",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "听波日志管理后台（账户、版本发布、功能管理、聊天审计）",
   "license": "GPL-3.0-or-later",
@@ -12,6 +12,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@tingbo/core": "1.2.0",
     "lucide-react": "1.96.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"

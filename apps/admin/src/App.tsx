@@ -9,18 +9,22 @@ import {
 } from './api';
 import { NetMonitorPage } from './pages/NetMonitorPage';
 import { SystemMessagesPage } from './pages/SystemMessagesPage';
+import { SecurityCenterPage } from './pages/SecurityCenterPage';
+import { NetShowcaseAdminPage } from './pages/NetShowcaseAdminPage';
 
 type AdminRole = 'super' | 'admin';
 interface AdminInfo { id: string; username: string; role?: AdminRole; displayName?: string; }
 
-type PageKey = 'overview' | 'users' | 'net' | 'messages' | 'versions' | 'features' | 'chat' | 'audit' | 'settings';
+type PageKey = 'overview' | 'users' | 'security' | 'net' | 'netShowcase' | 'messages' | 'versions' | 'features' | 'chat' | 'audit' | 'settings';
 
 type AdminNavItem = { key: PageKey; label: string; title: string; subtitle: string; icon: any; roles: AdminRole[] };
 
 const NAV: AdminNavItem[] = [
   { key: 'overview', label: '概览', title: '运行概览', subtitle: '账户、对话、版本与系统状态一览', icon: LayoutDashboard, roles: ['super'] },
   { key: 'users', label: '账户管理', title: '账户管理', subtitle: '新增账户、设置账号标签、封禁/解封、重置密码；账户 ID 用于添加好友', icon: Users, roles: ['super', 'admin'] },
+  { key: 'security', label: '安全管理', title: '安全管理', subtitle: '登录安全、关键词、封号申诉、注册申请与小黑屋', icon: ShieldCheck, roles: ['super', 'admin'] },
   { key: 'net', label: '台网点名', title: '台网点名监控', subtitle: '查看中继台专用账户的点名场次和登记情况', icon: RadioTower, roles: ['super', 'admin'] },
+  { key: 'netShowcase', label: '台网展示', title: '台网展示', subtitle: '查看公开台网展示、证书模板和通联证书申请', icon: Link2, roles: ['super', 'admin'] },
   { key: 'messages', label: '系统消息', title: '系统消息', subtitle: '向全体成员或指定成员发送系统通知', icon: Bell, roles: ['super', 'admin'] },
   { key: 'versions', label: '版本发布', title: '版本发布', subtitle: '发布 Android / iOS / 桌面端版本，客户端会自动检查最新版本', icon: Rocket, roles: ['super'] },
   { key: 'features', label: '功能管理', title: '功能管理', subtitle: '控制客户端模块开关、维护模式与全站公告', icon: SlidersHorizontal, roles: ['super'] },
@@ -66,6 +70,32 @@ const ACTION_LABELS: Record<string, string> = {
   'user.password.change': '用户修改密码',
   'integration.configure': '配置平台集成',
   'integration.delete': '删除平台集成',
+  'user.ban_appeal.submit': '提交封号申诉',
+  'admin.appeal.approve': '通过封号申诉',
+  'admin.appeal.reject': '拒绝封号申诉',
+  'admin.registration.approve': '通过注册申请',
+  'admin.registration.reject': '拒绝注册申请',
+  'admin.keyword.create': '新增安全关键词',
+  'admin.keyword.update': '修改安全关键词',
+  'admin.keyword.delete': '删除安全关键词',
+  'admin.security_event.update': '处理安全事件',
+  'user.net_showcase.publish': '发布台网展示',
+  'user.net_showcase.update': '更新台网展示',
+  'user.certificate_template.upload': '上传证书模板',
+  'user.certificate_template.delete': '删除证书模板',
+  'admin.certificate_template.upload': '上传全局证书模板',
+  'admin.certificate_template.delete': '删除证书模板',
+  'admin.net_showcase.update': '更新台网展示',
+  'certificate.issue': '签发通联证书',
+  'user.forum.thread.create': '发布论坛帖子',
+  'user.forum.reply.create': '发表论坛回复',
+  'user.forum.thread.delete': '删除论坛帖子',
+  'user.forum.reply.delete': '删除论坛回复',
+  'security.auto_ban.login': 'IP 异常自动封号',
+  'security.auto_ban.bot_rate': '机器人高频请求自动封号',
+  'security.auto_ban.keyword': '命中封号关键词自动封号',
+  'admin.forum.thread.delete': '管理员删除论坛帖子',
+  'admin.forum.reply.delete': '管理员删除论坛回复',
 };
 
 const FEATURE_META: Array<{ key: string; label: string; desc: string }> = [
@@ -73,6 +103,7 @@ const FEATURE_META: Array<{ key: string; label: string; desc: string }> = [
   { key: 'cw', label: 'CW 莫尔斯电码', desc: '控制电码练习、侧音与音频实时解码' },
   { key: 'sstv', label: 'SSTV 慢扫描电视', desc: '控制图片编码发射与音频解码接收（Martin / Scottie / Robot）' },
   { key: 'chat', label: '好友与聊天', desc: '关闭后客户端隐藏好友与聊天入口（聊天审计仍保留历史记录）' },
+  { key: 'forum', label: '火腿论坛', desc: '控制论坛入口和发帖功能；服务器端的关键词检测仍会在聊天和论坛中生效' },
   { key: 'qsl', label: 'QSL 确认与平台集成', desc: '控制 QSL 中心以及 LoTW / eQSL / QRZ / Club Log 配置入口' },
   { key: 'awards', label: '奖项追踪', desc: '控制 DXCC、WAS、WAZ、WPX、VUCC、IOTA 奖项进度页面' },
   { key: 'cloudSync', label: '云端同步', desc: '控制 Wavelog / Cloudlog 同步与 CSV/JSON 备份入口' },
@@ -211,13 +242,13 @@ function LoginPage({ onLogin }: { onLogin: (admin: AdminInfo) => void }) {
         <div className="login-brand"><div className="logo-tile"><BrandMark /></div>听波日志 · TINGBOLOG</div>
         <div>
           <h1>管理每一次<span>电波相遇</span>。</h1>
-          <p style={{ marginTop: 16 }}>听波日志管理后台：邀请制账户、随机初始管理员、图形验证码、版本发布、功能开关与聊天审计，都在这里完成。</p>
+          <p style={{ marginTop: 16 }}>听波日志管理后台：注册审核、安全管理、台网点名与展示、版本发布、功能开关与聊天审计，都在这里完成。</p>
         </div>
         <div className="art-points">
-          <div className="art-point"><b>01</b><span>账户只能由后台新增，不开放公开注册；每个账户分配唯一数字 ID，用于添加好友。</span></div>
-          <div className="art-point"><b>02</b><span>管理员可封禁账户、重置密码，操作会立即吊销会话并记录审计日志。</span></div>
-          <div className="art-point"><b>03</b><span>版本发布支持 APK / IPA / Windows / macOS / Linux 安装包和外部下载链接。</span></div>
-          <div className="art-point"><b>04</b><span>用户之间的聊天在服务器留存，可在“聊天审计”中查看。</span></div>
+          <div className="art-point"><b>01</b><span>账户可通过注册申请审核开通，也可由后台直接新增；每个账户分配唯一数字 ID，用于添加好友。</span></div>
+          <div className="art-point"><b>02</b><span>安全管理支持登录 IP、访问次数、VPN / IP 跳动 / 机器人检测、关键词、申诉和小黑屋。</span></div>
+          <div className="art-point"><b>03</b><span>版本发布支持 APK / IPA / Windows / macOS / Linux 安装包和外部下载链接；台网展示与证书由中继账户和证书模板协同管理。</span></div>
+          <div className="art-point"><b>04</b><span>用户之间的聊天在服务器留存，可在“聊天审计”中查看；论坛和聊天均会进行关键词检测。</span></div>
         </div>
         <div className="faint small">© 2026 TingboLog Contributors · GPL-3.0-or-later 开源软件</div>
       </section>
@@ -287,6 +318,9 @@ function OverviewPage({ admin, onNavigate }: { admin: AdminInfo; onNavigate: (p:
     { label: '待处理好友请求', value: data.counts.pendingFriendRequests, icon: UserPlus, sub: '由用户自行接受/拒绝', cls: data.counts.pendingFriendRequests ? 'warn' : '' },
     { label: '进行中台网点名', value: data.counts.activeNetSessions, icon: RadioTower, sub: '管理员可在后台查看登记', cls: data.counts.activeNetSessions ? 'warn' : '' },
     { label: '系统消息', value: data.counts.systemMessages, icon: Bell, sub: '已发送消息条数', cls: '' },
+    { label: '安全警报', value: data.counts.openSecurityEvents, icon: ShieldCheck, sub: `待审核申诉 ${data.counts.pendingAppeals} · 待审核注册 ${data.counts.pendingRegistrations}`, cls: data.counts.openSecurityEvents ? 'warn' : '' },
+    { label: '台网展示', value: data.counts.activeShowcases, icon: RadioTower, sub: `证书申请 ${data.counts.certificateRequests} 份`, cls: '' },
+    { label: '论坛主题', value: data.counts.forumThreads, icon: MessagesSquare, sub: '关键词安全检测已开启', cls: '' },
     { label: '已发布版本', value: data.counts.publishedVersions, icon: Rocket, sub: `共 ${data.counts.versions} 个版本记录`, cls: '' },
   ] : [];
 
@@ -341,6 +375,7 @@ function OverviewPage({ admin, onNavigate }: { admin: AdminInfo; onNavigate: (p:
                 <div className="card-title"><h3>快捷入口</h3></div>
                 <div className="overview-list">
                   <button className="nav-item" onClick={() => onNavigate('users')} style={{ border: '1px solid var(--line)', borderRadius: 11 }}><UserPlus size={15} />新增账户 <span className="nav-count">→</span></button>
+                  <button className="nav-item" onClick={() => onNavigate('security')} style={{ border: '1px solid var(--line)', borderRadius: 11 }}><ShieldCheck size={15} />安全管理 <span className="nav-count">→</span></button>
                   <button className="nav-item" onClick={() => onNavigate('net')} style={{ border: '1px solid var(--line)', borderRadius: 11 }}><RadioTower size={15} />查看台网点名 <span className="nav-count">→</span></button>
                   <button className="nav-item" onClick={() => onNavigate('messages')} style={{ border: '1px solid var(--line)', borderRadius: 11 }}><Bell size={15} />发送系统消息 <span className="nav-count">→</span></button>
                   <button className="nav-item" onClick={() => onNavigate('versions')} style={{ border: '1px solid var(--line)', borderRadius: 11 }}><Rocket size={15} />发布新版本 <span className="nav-count">→</span></button>
@@ -368,7 +403,10 @@ function OverviewPage({ admin, onNavigate }: { admin: AdminInfo; onNavigate: (p:
 interface AdminUser {
   id: string; username: string; displayName: string; callsign: string; status: 'active' | 'banned';
   role: 'member' | 'relay' | 'admin';
-  note: string; createdAt: string; bannedAt?: string | null; bannedReason?: string | null; lastLoginAt?: string | null; online?: boolean;
+  note: string; createdAt: string; bannedAt?: string | null; bannedReason?: string | null;
+  lastLoginAt?: string | null; lastLoginIp?: string | null; lastSeenAt?: string | null;
+  loginCount?: number; accessCount?: number; licenseLevel?: string; licenseNumber?: string; callsignNumber?: string;
+  online?: boolean;
 }
 
 type UserModal =
@@ -389,7 +427,7 @@ function UsersPage({ admin }: { admin: AdminInfo }) {
   const [modal, setModal] = useState<UserModal | null>(null);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState('');
-  const [form, setForm] = useState({ username: '', displayName: '', callsign: '', note: '', password: '', role: 'member' as 'member' | 'relay' | 'admin' });
+  const [form, setForm] = useState({ username: '', displayName: '', callsign: '', note: '', password: '', role: 'member' as 'member' | 'relay' | 'admin', licenseLevel: '', licenseNumber: '', callsignNumber: '' });
 
   const assignableRoles: Array<'member' | 'relay' | 'admin'> = admin.role === 'super' ? ['member', 'relay', 'admin'] : ['member', 'relay'];
 
@@ -413,8 +451,8 @@ function UsersPage({ admin }: { admin: AdminInfo }) {
     return () => window.clearTimeout(timer);
   }, [load, query]);
 
-  const openCreate = () => { setForm({ username: '', displayName: '', callsign: '', note: '', password: '', role: 'member' }); setFormError(''); setModal({ type: 'create' }); };
-  const openEdit = (user: AdminUser) => { setForm({ username: user.username, displayName: user.displayName, callsign: user.callsign, note: user.note, password: '', role: user.role || 'member' }); setFormError(''); setModal({ type: 'edit', user }); };
+  const openCreate = () => { setForm({ username: '', displayName: '', callsign: '', note: '', password: '', role: 'member', licenseLevel: '', licenseNumber: '', callsignNumber: '' }); setFormError(''); setModal({ type: 'create' }); };
+  const openEdit = (user: AdminUser) => { setForm({ username: user.username, displayName: user.displayName, callsign: user.callsign, note: user.note, password: '', role: user.role || 'member', licenseLevel: user.licenseLevel || '', licenseNumber: user.licenseNumber || '', callsignNumber: user.callsignNumber || '' }); setFormError(''); setModal({ type: 'edit', user }); };
   const openBan = (user: AdminUser) => { setFormError(''); setModal({ type: 'ban', user, reason: '违反平台使用规定' }); };
   const openReset = (user: AdminUser) => { setFormError(''); setModal({ type: 'reset', user, password: randomPassword(14) }); };
 
@@ -437,7 +475,7 @@ function UsersPage({ admin }: { admin: AdminInfo }) {
     if (!form.displayName.trim()) { setFormError('显示名称不能为空'); return; }
     setBusy(true); setFormError('');
     try {
-      await api(`/api/admin/users/${modal.user.id}`, { method: 'PATCH', body: { displayName: form.displayName.trim(), callsign: form.callsign.trim(), note: form.note.trim(), role: form.role } });
+      await api(`/api/admin/users/${modal.user.id}`, { method: 'PATCH', body: { displayName: form.displayName.trim(), callsign: form.callsign.trim(), note: form.note.trim(), role: form.role, licenseLevel: form.licenseLevel.trim(), licenseNumber: form.licenseNumber.trim(), callsignNumber: form.callsignNumber.trim() } });
       toast('账户资料已更新', 'ok');
       setModal(null);
       void load(true);
@@ -510,6 +548,9 @@ function UsersPage({ admin }: { admin: AdminInfo }) {
       {formError && <div className="form-error">{formError}</div>}
       <div className="field"><label>显示名称</label><input className="input" value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} /></div>
       <div className="field"><label>呼号</label><input className="input" value={form.callsign} onChange={(e) => setForm({ ...form, callsign: e.target.value.replace(/\s+/g, '').toUpperCase() })} /></div>
+      <div className="field"><label>操作证等级</label><select className="select" value={form.licenseLevel} onChange={(e) => setForm({ ...form, licenseLevel: e.target.value })}><option value="">未填写</option><option value="A类">A类</option><option value="B类">B类</option><option value="C类">C类</option><option value="其他">其他</option></select></div>
+      <div className="field"><label>操作证编号</label><input className="input" value={form.licenseNumber} onChange={(e) => setForm({ ...form, licenseNumber: e.target.value })} /></div>
+      <div className="field"><label>呼号编号</label><input className="input" value={form.callsignNumber} onChange={(e) => setForm({ ...form, callsignNumber: e.target.value })} /></div>
       <div className="field">
         <label>账号标签 <span className="hint-line">普通管理员可设置成员/中继账户；普通管理员账户只能由超级管理员设置</span></label>
         <select className="select" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as 'member' | 'relay' | 'admin' })}>
@@ -558,7 +599,7 @@ function UsersPage({ admin }: { admin: AdminInfo }) {
   return (
     <>
       <div className="topbar">
-        <div><h1>账户管理</h1><p>共 {users.length} 个账户匹配当前筛选 · {online} 人在线。账户 ID 是唯一的，用户只能通过 ID 添加好友。超级管理员为系统构建时生成的唯一账户；普通管理员不能管理其他管理员账户。</p></div>
+        <div><h1>账户管理</h1><p>共 {users.length} 个账户匹配当前筛选 · {online} 人在线。账户 ID 是唯一的，用户只能通过 ID 添加好友。最近登录 IP 与访问次数也会显示在这里；普通管理员不能管理其他管理员账户。</p></div>
         <div className="top-actions"><button className="btn" onClick={() => void load(true)}><RefreshCw size={14} />刷新</button><button className="btn primary" onClick={openCreate}><Plus size={15} />新增账户</button></div>
       </div>
       {error && <div className="form-error">{error}</div>}
@@ -579,7 +620,7 @@ function UsersPage({ admin }: { admin: AdminInfo }) {
           <div className="empty"><strong>没有找到账户</strong><small>调整搜索条件，或点击右上角“新增账户”。</small></div>
         ) : (
           <table className="table">
-            <thead><tr><th>账户 ID</th><th>用户</th><th>呼号</th><th>账号标签</th><th>状态</th><th>最近登录</th><th>创建时间</th><th>操作</th></tr></thead>
+            <thead><tr><th>账户 ID</th><th>用户</th><th>呼号 / 证照</th><th>账号标签</th><th>状态</th><th>最近登录 / IP</th><th>访问次数</th><th>创建时间</th><th>操作</th></tr></thead>
             <tbody>
               {users.map((u) => {
                 const canManage = admin.role === 'super' || u.role !== 'admin';
@@ -587,7 +628,7 @@ function UsersPage({ admin }: { admin: AdminInfo }) {
                 <tr key={u.id}>
                   <td><div className="btn-row" style={{ gap: 4 }}><span className="id-cell">{u.id}</span><button className="icon-btn" style={{ width: 26, height: 26 }} title="复制账户 ID" onClick={() => void copyText(u.id).then(() => toast('已复制账户 ID', 'ok'))}><Copy size={12} /></button></div></td>
                   <td><strong style={{ fontWeight: 600 }}>{u.displayName}</strong><div className="faint small">@{u.username}{u.note ? ` · ${u.note}` : ''}</div></td>
-                  <td><span className="mono">{u.callsign || '—'}</span></td>
+                  <td><span className="mono">{u.callsign || '—'}</span>{u.licenseLevel && <div className="faint small">{u.licenseLevel}{u.licenseNumber ? ` · ${u.licenseNumber}` : ''}</div>}</td>
                   <td><span className={`badge role-badge ${u.role === 'admin' ? 'amber' : u.role === 'relay' ? 'blue' : 'green'}`}>{ROLE_LABELS[u.role || 'member'] || '普通成员'}</span></td>
                   <td>
                     <div className="btn-row" style={{ gap: 5 }}>
@@ -596,7 +637,8 @@ function UsersPage({ admin }: { admin: AdminInfo }) {
                     </div>
                     {u.status === 'banned' && u.bannedReason && <div className="faint small" style={{ marginTop: 4, maxWidth: 180 }}>原因：{u.bannedReason}</div>}
                   </td>
-                  <td className="faint small">{formatTime(u.lastLoginAt)}</td>
+                  <td className="faint small">{formatTime(u.lastLoginAt)}{u.lastLoginIp && <div className="mono small">{u.lastLoginIp}</div>}</td>
+                  <td><strong>{u.accessCount ?? 0}</strong><div className="faint small">登录 {u.loginCount ?? 0} 次</div></td>
                   <td className="faint small">{formatTime(u.createdAt)}</td>
                   <td>
                     {canManage ? (
@@ -1102,6 +1144,7 @@ function App() {
   const [checking, setChecking] = useState(true);
   const [page, setPage] = useState<PageKey>('overview');
   const [loggingOut, setLoggingOut] = useState(false);
+  const [securityAlertCount, setSecurityAlertCount] = useState(0);
 
   useEffect(() => {
     if (!getToken()) { setChecking(false); return; }
@@ -1110,6 +1153,20 @@ function App() {
       .catch(() => { setToken(''); setAdmin(null); })
       .finally(() => setChecking(false));
   }, []);
+
+  useEffect(() => {
+    if (!admin) { setSecurityAlertCount(0); return; }
+    let stopped = false;
+    const loadAlerts = async () => {
+      try {
+        const res = await api('/api/admin/security/summary');
+        if (!stopped) setSecurityAlertCount(Number(res?.counts?.openEvents || 0) + Number(res?.counts?.pendingAppeals || 0) + Number(res?.counts?.pendingRegistrations || 0));
+      } catch { /* badge is best-effort */ }
+    };
+    void loadAlerts();
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void loadAlerts(); }, 30000);
+    return () => { stopped = true; window.clearInterval(timer); };
+  }, [admin]);
 
   useEffect(() => {
     const onUnauthorized = () => { setAdmin(null); toast('管理员登录已过期，请重新登录', 'err'); };
@@ -1145,6 +1202,7 @@ function App() {
             {allowedNav.map((item) => (
               <button key={item.key} className={`nav-item ${currentPage === item.key ? 'active' : ''}`} onClick={() => setPage(item.key)}>
                 <item.icon size={16} /><span>{item.label}</span>
+                {item.key === 'security' && securityAlertCount > 0 && <span className="nav-count">{securityAlertCount}</span>}
               </button>
             ))}
           </nav>
@@ -1161,7 +1219,9 @@ function App() {
         <main className="main">
           {currentPage === 'overview' && <OverviewPage admin={admin} onNavigate={setPage} />}
           {currentPage === 'users' && <UsersPage admin={admin} />}
+          {currentPage === 'security' && <SecurityCenterPage />}
           {currentPage === 'net' && <NetMonitorPage />}
+          {currentPage === 'netShowcase' && <NetShowcaseAdminPage />}
           {currentPage === 'messages' && <SystemMessagesPage />}
           {currentPage === 'versions' && <VersionsPage />}
           {currentPage === 'features' && <FeaturesPage />}

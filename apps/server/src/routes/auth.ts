@@ -15,7 +15,7 @@ export function createAuthRouter(ctx: AppContext): Router {
   // -------------------------------------------------------------------------
   // User login
   // -------------------------------------------------------------------------
-  router.post('/auth/login', (req, res) => {
+  router.post('/auth/login', asyncHandler(async (req, res) => {
     const body = req.body || {};
     const username = readString(body.username, 64);
     const password = typeof body.password === 'string' ? body.password : '';
@@ -50,12 +50,21 @@ export function createAuthRouter(ctx: AppContext): Router {
     }
     ctx.limiter.reset(limiterKey);
     if (user.status !== 'active') {
-      res.status(403).json({ error: 'account_banned', message: user.banned_reason ? `账户已被封禁：${user.banned_reason}` : '账户已被封禁，请联系管理员' });
+      res.status(403).json({ error: 'account_banned', message: user.banned_reason ? `账户已被封禁：${user.banned_reason}` : '账户已被封禁，请联系管理员', appeal: true });
+      return;
+    }
+    const securityResult = await ctx.security.evaluateLogin(
+      { id: user.id, username: user.username, callsign: user.callsign },
+      ip,
+      String(req.headers['user-agent'] || ''),
+    );
+    if (securityResult.banned) {
+      res.status(403).json({ error: 'account_banned', message: securityResult.message || '账户已被安全系统封禁', appeal: true });
       return;
     }
     const session = createSession(ctx, 'user', user.id, USER_SESSION_TTL_MS, req);
     const now = new Date().toISOString();
-    ctx.db.prepare('UPDATE users SET last_login_at = ?, last_login_ip = ? WHERE id = ?').run(now, ip, user.id);
+    ctx.db.prepare('UPDATE users SET last_login_at = ?, last_login_ip = ?, login_count = login_count + 1 WHERE id = ?').run(now, ip, user.id);
     const settings = getSettings(ctx.db);
     res.json({
       token: session.token,
@@ -65,7 +74,7 @@ export function createAuthRouter(ctx: AppContext): Router {
       announcement: settings.announcement,
       maintenance: settings.maintenance,
     });
-  });
+  }));
 
   router.post('/auth/logout', (req, res) => {
     const token = parseBearer(req);
@@ -106,7 +115,7 @@ export function createAuthRouter(ctx: AppContext): Router {
   // -------------------------------------------------------------------------
   // Admin login
   // -------------------------------------------------------------------------
-  router.post('/admin/auth/login', (req, res) => {
+  router.post('/admin/auth/login', asyncHandler(async (req, res) => {
     const body = req.body || {};
     const username = readString(body.username, 64);
     const password = typeof body.password === 'string' ? body.password : '';
@@ -155,7 +164,18 @@ export function createAuthRouter(ctx: AppContext): Router {
       res.status(403).json({ error: 'account_banned', message: subadmin.banned_reason ? `账户已被封禁：${subadmin.banned_reason}` : '账户已被封禁' });
       return;
     }
+    const securityResult = await ctx.security.evaluateLogin(
+      { id: subadmin.id, username: subadmin.username, callsign: subadmin.callsign },
+      ip,
+      String(req.headers['user-agent'] || ''),
+    );
+    if (securityResult.banned) {
+      res.status(403).json({ error: 'account_banned', message: securityResult.message || '账户已被安全系统封禁', appeal: true });
+      return;
+    }
     ctx.limiter.reset(limiterKey);
+    const now = new Date().toISOString();
+    ctx.db.prepare('UPDATE users SET last_login_at = ?, last_login_ip = ?, login_count = login_count + 1 WHERE id = ?').run(now, ip, subadmin.id);
     const session = createSession(ctx, 'subadmin', subadmin.id, ADMIN_SESSION_TTL_MS, req);
     audit(ctx.db, 'admin', subadmin.username, 'admin.login', { role: 'admin' }, ip);
     res.json({
@@ -163,7 +183,7 @@ export function createAuthRouter(ctx: AppContext): Router {
       expiresAt: session.expiresAt,
       admin: { id: subadmin.id, username: subadmin.username, role: 'admin', displayName: subadmin.display_name || subadmin.username },
     });
-  });
+  }));
 
   router.post('/admin/auth/logout', (req, res) => {
     const token = parseBearer(req);
