@@ -87,10 +87,14 @@ TB_MAX_UPLOAD_BYTES=524288000
 # TB_ADMIN_USER=tbadmin_xxx
 # TB_ADMIN_PASSWORD=请使用高强度随机密码
 
-# 可选：VPN / 代理 IP 情报。默认启用 ip-api.com；设为 0 可关闭外部查询。
+# 可选：VPN / 代理 IP 情报。默认启用 proxycheck.io（HTTPS）；设为 0 可关闭外部查询。
 # TB_IP_INTEL=1
-# 可选：替换 IP 情报 JSON 接口（需返回与 ip-api.com 兼容的字段）。
-# TB_IP_INTEL_URL=http://ip-api.com/json
+# 可选：IP 情报接口基地址。默认 https://proxycheck.io/v2，也可指向 ip-api.com 兼容的自建接口。
+# TB_IP_INTEL_URL=https://proxycheck.io/v2
+# 可选：proxycheck.io API Key（免费接口有额度限制，建议生产环境配置）。
+# TB_PROXYCHECK_KEY=your_proxycheck_key
+# 可选：IP 情报请求超时（毫秒），默认 2500。
+# TB_IP_INTEL_TIMEOUT_MS=2500
 ```
 
 环境变量说明：
@@ -107,7 +111,9 @@ TB_MAX_UPLOAD_BYTES=524288000
 | `TB_TRUST_PROXY` | `1` | 是否信任反向代理的 `X-Forwarded-*`；设为 `0` 关闭 |
 | `TB_MAX_UPLOAD_BYTES` | `524288000` | 上传版本包的最大字节数 |
 | `TB_IP_INTEL` | `1` | 是否查询外部 IP 情报以识别 VPN/代理/托管；设为 `0` 关闭（仍记录 IP 变化与机器人行为） |
-| `TB_IP_INTEL_URL` | `http://ip-api.com/json` | IP 情报接口基地址；默认调用 `ip-api.com`，可替换为兼容接口 |
+| `TB_IP_INTEL_URL` | `https://proxycheck.io/v2` | IP 情报接口基地址；默认调用 `proxycheck.io`，也可指向兼容 ip-api.com 字段的自建接口 |
+| `TB_PROXYCHECK_KEY` | 空 | 可选 proxycheck.io API Key；免费接口有额度限制，生产建议配置 |
+| `TB_IP_INTEL_TIMEOUT_MS` | `2500` | IP 情报请求超时（毫秒） |
 | `TB_ADMIN_USER` | 自动生成 | **仅首次初始化**时生效的管理后台用户名 |
 | `TB_ADMIN_PASSWORD` | 自动生成 | **仅首次初始化**时生效的管理后台初始密码 |
 
@@ -322,7 +328,7 @@ systemctl start tingbo-log
 
 > **从 v1.0.0 升级到 v1.1.0**：启动一次新服务端即可完成数据库列/表迁移。旧用户默认标签为“普通成员”；超级管理员原有账户保持不变，请登录后台把需要点名功能的账户设为“中继台专用账户”，把需要管理用户权限的账户设为“普通管理员”。聊天附件会写入 `TB_DATA_DIR/uploads/chat/`，请确认磁盘空间并纳入备份。
 
-> **从 v1.1.0 升级到 v1.2.0**：启动一次新服务端会自动补充 `users` 的证照/访问计数列并创建 `login_events`、`security_events`、`keywords`、`appeals`、`registration_applications`、`forum_threads`、`forum_posts`、`net_showcases`、`certificate_templates`、`certificate_requests` 表，无需手工迁移。旧的 `forum` 功能开关默认开启；管理员可在“功能管理”中关闭。IP 情报依赖服务器访问 `http://ip-api.com`（可用 `TB_IP_INTEL=0` 关闭或通过 `TB_IP_INTEL_URL` 替换）；证书模板写入 `TB_DATA_DIR/uploads/cert-templates/`，请纳入备份。公开台网页面使用 `/n/<token>`，因此 Nginx 需要将 `/n` 与 `/app`、`/api` 一同反代到服务端，`TB_PUBLIC_URL` 必须与浏览器实际访问的协议/域名/端口一致。
+> **从 v1.1.0 升级到 v1.2.x**：启动一次新服务端会自动补充 `users` 的证照/访问计数列并创建 `login_events`、`security_events`、`keywords`、`appeals`、`registration_applications`、`forum_threads`、`forum_posts`、`net_showcases`、`certificate_templates`、`certificate_requests` 表，无需手工迁移。旧的 `forum` 功能开关默认开启；管理员可在“功能管理”中关闭。IP 情报默认依赖服务器访问 `https://proxycheck.io/v2`（可用 `TB_IP_INTEL=0` 关闭、通过 `TB_IP_INTEL_URL` 替换，或配置 `TB_PROXYCHECK_KEY`；服务器访问不通时会降级为不查询 IP 情报）；证书模板写入 `TB_DATA_DIR/uploads/cert-templates/`，请纳入备份。公开台网页面使用 `/n/<token>`，因此 Nginx 需要将 `/n` 与 `/app`、`/api` 一同反代到服务端，`TB_PUBLIC_URL` 必须与浏览器实际访问的协议/域名/端口一致。
 
 ### 首次管理员重置（忘记密码时）
 

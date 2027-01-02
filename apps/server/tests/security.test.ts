@@ -20,9 +20,10 @@ const ipIntel = new Map<string, any>();
 
 function intel(ip: string, countryCode: string, country: string, city: string, proxy = false, hosting = false) {
   return {
-    status: 'success', query: ip, countryCode, country, regionName: city, city,
-    isp: 'Test ISP', org: 'Test Org', as: 'AS64500 Test', lat: 0, lon: 0,
-    proxy, hosting, mobile: false,
+    asn: 'AS64500 Test', provider: 'Test ISP', organisation: 'Test Org', country,
+    isocode: countryCode, region: city, city, latitude: 0, longitude: 0, ip,
+    proxy: proxy ? 'yes' : 'no', type: proxy ? 'VPN' : hosting ? 'Hosting' : 'Business',
+    hosting, mobile: false,
   };
 }
 
@@ -34,11 +35,11 @@ ipIntel.set('203.0.113.40', intel('203.0.113.40', 'JP', 'Japan', 'Test City'));
 
 const mockFetch = (async (input: any) => {
   const url = String(input);
-  if (url.startsWith('http://ip-api.com/json/')) {
-    const ip = decodeURIComponent(url.split('/json/')[1].split('?')[0]);
-    const data = ipIntel.get(ip);
-    return new Response(JSON.stringify(data || { status: 'fail', message: 'reserved range' }), {
-      status: data ? 200 : 200,
+  if (url.startsWith('https://proxycheck.io/v2/')) {
+    const ip = decodeURIComponent(url.split('/v2/')[1].split('?')[0]);
+    const entry = ipIntel.get(ip);
+    return new Response(JSON.stringify(entry ? { status: 'ok', [ip]: entry } : { status: 'ok', [ip]: { proxy: 'no' } }), {
+      status: 200,
       headers: { 'Content-Type': 'application/json' },
     });
   }

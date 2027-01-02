@@ -153,8 +153,8 @@ export class AccountSecurity {
     this.hub = options.hub;
     this.fetchImpl = options.fetchImpl;
     this.ipIntelEnabled = options.ipIntelEnabled !== false;
-    this.ipIntelBaseUrl = (options.ipIntelBaseUrl || process.env.TB_IP_INTEL_URL || 'http://ip-api.com/json').replace(/\/+$/, '');
-    this.ipIntelTimeoutMs = Math.max(500, Number(options.ipIntelTimeoutMs || process.env.TB_IP_INTEL_TIMEOUT_MS || 2200));
+    this.ipIntelBaseUrl = (options.ipIntelBaseUrl || process.env.TB_IP_INTEL_URL || 'https://proxycheck.io/v2').replace(/\/+$/, '');
+    this.ipIntelTimeoutMs = Math.max(500, Number(options.ipIntelTimeoutMs || process.env.TB_IP_INTEL_TIMEOUT_MS || 2500));
   }
 
   // -------------------------------------------------------------------------
@@ -165,15 +165,27 @@ export class AccountSecurity {
     const ip = normalizeIp(rawIp);
     if (!this.ipIntelEnabled || isPrivateIp(ip)) return null;
     const cached = this.ipCache.get(ip);
-    if (cached && Date.now() - cached.at < 7 * 24 * 3600 * 1000) return cached.intel;
+    if (cached) {
+      // Successful lookups stay cached for a week; failures are retried sooner
+      // so a short outage of the intelligence provider does not silently disable
+      // VPN detection for an IP for days.
+      const ttlMs = cached.intel ? 7 * 24 * 3600 * 1000 : 10 * 60 * 1000;
+      if (Date.now() - cached.at < ttlMs) return cached.intel;
+    }
 
     let intel: IpIntel | null = null;
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.ipIntelTimeoutMs);
       try {
-        const res = await this.fetchImpl(`${this.ipIntelBaseUrl}/${encodeURIComponent(ip)}?fields=${encodeURIComponent(IP_INTEL_FIELDS)}`, {
-          headers: { Accept: 'application/json', 'User-Agent': 'TingboLog/1.2 security-check' },
+        // The default provider is proxycheck.io (HTTPS, reachable from mainland
+        // China networks). The same request parameters and response parser also
+        // accept an ip-api.com-compatible endpoint configured via TB_IP_INTEL_URL.
+        const params = new URLSearchParams({ vpn: '1', asn: '1', fields: IP_INTEL_FIELDS });
+        const proxyCheckKey = String(process.env.TB_PROXYCHECK_KEY || '').trim();
+        if (proxyCheckKey) params.set('key', proxyCheckKey);
+        const res = await this.fetchImpl(`${this.ipIntelBaseUrl}/${encodeURIComponent(ip)}?${params.toString()}`, {
+          headers: { Accept: 'application/json', 'User-Agent': 'TingboLog/1.2.1 security-check' },
           signal: controller.signal,
         });
         if (res.ok) {
@@ -194,6 +206,27 @@ export class AccountSecurity {
               hosting: Boolean(data.hosting),
               mobile: Boolean(data.mobile),
             };
+          } else if (data && data.status === 'ok') {
+            const entry = data[ip] || data[String(data.query || '')] || data[data.ip || ''];
+            if (entry && typeof entry === 'object') {
+              const type = String(entry.type || '');
+              const proxyFlag = entry.proxy === true || String(entry.proxy || '').toLowerCase() === 'yes' || /vpn|tor|proxy|socks/i.test(type);
+              intel = {
+                ip: String(entry.ip || ip),
+                country: String(entry.country || ''),
+                countryCode: String(entry.isocode || entry.country_code || '').toUpperCase(),
+                region: String(entry.region || ''),
+                city: String(entry.city || ''),
+                isp: String(entry.provider || entry.isp || ''),
+                org: String(entry.organisation || entry.organization || entry.org || ''),
+                asn: String(entry.asn || ''),
+                lat: Number.isFinite(Number(entry.latitude)) ? Number(entry.latitude) : null,
+                lon: Number.isFinite(Number(entry.longitude)) ? Number(entry.longitude) : null,
+                proxy: proxyFlag,
+                hosting: entry.hosting === true || /hosting|datacenter|data center|cloud/i.test(type),
+                mobile: Boolean(entry.mobile),
+              };
+            }
           }
         }
       } finally {
